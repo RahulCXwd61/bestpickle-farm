@@ -33,6 +33,8 @@ export interface FruitPhysicsInstance {
     drop: (onDone?: () => void) => void
 }
 
+const hullCache = new Map<string, { pts: { x: number; y: number }[]; vbW: number; vbH: number }>()
+
 export function createFruitPhysicsStage(stageEl: HTMLElement, options: FruitPhysicsOptions = {}): FruitPhysicsInstance | null {
     const items = Array.from(stageEl.querySelectorAll<HTMLElement>('[data-fruit]'))
     if (!items.length) return null
@@ -102,25 +104,39 @@ export function createFruitPhysicsStage(stageEl: HTMLElement, options: FruitPhys
     }
 
     const getHull = (el: HTMLElement, w: number, h: number) => {
-        const vb = el.querySelector('svg')?.viewBox.baseVal
+        const svg = el.querySelector('svg')
+        const vb = svg?.viewBox.baseVal
+        const vbW = vb?.width || w
+        const vbH = vb?.height || h
         const sx = vb?.width ? w / vb.width : 1
         const sy = vb?.height ? h / vb.height : 1
         const paths = Array.from(el.querySelectorAll('path'))
-        const pts: { x: number; y: number }[] = []
-        paths.forEach((p) => {
-            samplePath(p, 16).forEach((pt) => {
-                pts.push({ x: pt.x * sx, y: pt.y * sy })
+        const cacheKey = `${vbW}x${vbH}:${paths.map((p) => p.getAttribute('d') || '').join('|')}`
+        let cached = hullCache.get(cacheKey)
+        if (!cached) {
+            const rawPts: { x: number; y: number }[] = []
+            paths.forEach((p) => {
+                samplePath(p, 16).forEach((pt) => {
+                    rawPts.push({ x: pt.x, y: pt.y })
+                })
             })
-        })
-        return pts.length >= 3 ? Vertices.hull(pts) : []
+            const rawHull = rawPts.length >= 3 ? Vertices.hull(rawPts) : []
+            cached = { pts: rawHull.map((v) => ({ x: v.x, y: v.y })), vbW, vbH }
+            hullCache.set(cacheKey, cached)
+        }
+        return cached.pts.map((pt) => ({ x: pt.x * sx, y: pt.y * sy }))
     }
 
     let sharedHull: Matter.Vector[] | null = null
 
+    // Batch read unrotated layout dimensions once before any transform writes
+    const itemSizes = items.map((el) => ({
+        w: el.offsetWidth || 120,
+        h: el.offsetHeight || 120,
+    }))
+
     const entities = items.map((el, index) => {
-        const rect = el.getBoundingClientRect()
-        const w = rect.width || 120
-        const h = rect.height || 120
+        const { w, h } = itemSizes[index]!
 
         const x =
             options.spawnX?.({ index, width: w, height: h }) ??
@@ -202,7 +218,7 @@ export function createFruitPhysicsStage(stageEl: HTMLElement, options: FruitPhys
     const syncTransforms = () => {
         for (const ent of entities) {
             const { x, y } = ent.body.position
-            ent.el.style.transform = `translate(${x - ent.offsetX}px, ${y - ent.offsetY}px) rotate(${ent.body.angle}rad)`
+            ent.el.style.transform = `translate3d(${(x - ent.offsetX).toFixed(2)}px, ${(y - ent.offsetY).toFixed(2)}px, 0) rotate(${ent.body.angle.toFixed(4)}rad)`
         }
     }
 

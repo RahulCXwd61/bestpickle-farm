@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { FruitPhysicsInstance } from '~/utils/fruitPhysics'
 import { uniqueSvgMarkup } from '~/utils/uniqueSvgMarkup'
 import { useCursorLabel } from '~/composables/useCursorLabel'
@@ -50,6 +50,14 @@ const fruitItems = computed(() =>
 )
 
 let hoverRequest = 0
+let physicsModulePromise: Promise<typeof import('~/utils/fruitPhysics')> | null = null
+
+function loadFruitPhysics() {
+    if (!physicsModulePromise) {
+        physicsModulePromise = import('~/utils/fruitPhysics')
+    }
+    return physicsModulePromise
+}
 
 function resetFruitTransforms() {
     stageRef.value?.querySelectorAll<HTMLElement>('[data-fruit]').forEach((el) => {
@@ -71,21 +79,25 @@ function canHoverInteract() {
 
 async function onMouseEnter() {
     if (props.dragging || !canHoverInteract()) return
-    isActive.value = true
-    showFruits.value = true
-    showCursorLabel('Discover product')
     const request = ++hoverRequest
-
-    if (!svgMarkup.value) return
-    await nextTick()
-    if (request !== hoverRequest || !isActive.value || !stageRef.value) return
 
     physics?.destroy()
     physics = null
+    if (stageRef.value) {
+        stageRef.value.dataset.fruitLoaderReady = 'false'
+    }
+    resetFruitTransforms()
+
+    isActive.value = true
+    showFruits.value = true
+    showCursorLabel('Discover product')
+
+    if (!svgMarkup.value) return
+    const [physicsMod] = await Promise.all([loadFruitPhysics(), nextTick()])
+    if (request !== hoverRequest || !isActive.value || props.dragging || !stageRef.value) return
+
     try {
-        const { createFruitPhysics } = await import('~/utils/fruitPhysics')
-        if (request !== hoverRequest || !isActive.value || props.dragging || !stageRef.value) return
-        physics = createFruitPhysics(stageRef.value, {
+        physics = physicsMod.createFruitPhysics(stageRef.value, {
             gravity: 3.5,
             interactive: false,
             seed: getSeed(props.item.id),
@@ -153,7 +165,32 @@ function onSlideClick(e: MouseEvent) {
     }
 }
 
+let idleLoadId: number | null = null
+let idleLoadIsTimeout = false
+
+onMounted(() => {
+    if (canHoverInteract()) {
+        if ('requestIdleCallback' in window) {
+            idleLoadId = window.requestIdleCallback(() => {
+                idleLoadId = null
+                void loadFruitPhysics()
+            }, { timeout: 1200 })
+        } else {
+            idleLoadIsTimeout = true
+            idleLoadId = window.setTimeout(() => {
+                idleLoadId = null
+                void loadFruitPhysics()
+            }, 300)
+        }
+    }
+})
+
 onBeforeUnmount(() => {
+    if (idleLoadId !== null) {
+        if (idleLoadIsTimeout) window.clearTimeout(idleLoadId)
+        else window.cancelIdleCallback(idleLoadId)
+        idleLoadId = null
+    }
     destroyPhysics()
 })
 </script>
@@ -194,3 +231,14 @@ onBeforeUnmount(() => {
         </figure>
     </NuxtLink>
 </template>
+
+<style scoped>
+.product-slide {
+    will-change: transform;
+}
+
+.product-slide__stage[data-fruit-loader-ready="false"] {
+    opacity: 0;
+    visibility: hidden;
+}
+</style>

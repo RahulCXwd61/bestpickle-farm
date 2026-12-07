@@ -8,6 +8,7 @@ import {
     usePageTransitionActive,
     usePageTransitionLifting,
     useIsAppReady,
+    useSiteIntroClosing,
 } from '~/composables/usePageTransition'
 
 const { show: showCursorLabel, hide: hideCursorLabel } = useCursorLabel()
@@ -15,6 +16,7 @@ const jarFlight = useJarFlight()
 const isPageTransitionActive = usePageTransitionActive()
 const isPageTransitionLifting = usePageTransitionLifting()
 const isAppReady = useIsAppReady()
+const introClosing = useSiteIntroClosing()
 const shouldDelayHomeSlider = useState<boolean>('home-slider-return-delay', () => false)
 
 const products = [
@@ -114,19 +116,30 @@ function triggerReturnLabelSpin() {
         labelSpinStartRotations[index] = labelRotations[index]
         labelSpinStartedAt[index] = startedAt + index * INTRO_STAGGER_MS
     })
+    scheduleTick()
 }
 
 // When navigating from another page, the curtain lifts:
 watch(isPageTransitionLifting, (lifting) => {
     if (lifting) {
         revealArtwork()
+        activateLabels()
+        scheduleTick()
     }
 })
 
-// When initial fruit loader completes:
+// When initial fruit loader begins closing or completes:
+watch(introClosing, (closing) => {
+    if (closing) {
+        activateLabels()
+    }
+})
+
 watch(isAppReady, (ready) => {
     if (ready) {
         revealArtwork()
+        activateLabels()
+        scheduleTick()
     }
 })
 
@@ -163,7 +176,7 @@ async function createJarRenderer(): Promise<JarRenderer> {
     const THREE = await import('three')
     const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true })
     renderer.outputColorSpace = THREE.SRGBColorSpace
-    const maxAnisotropy = renderer.capabilities.getMaxAnisotropy()
+    const maxAnisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy())
     const textureLoader = new THREE.TextureLoader()
 
     const scene = new THREE.Scene()
@@ -196,11 +209,11 @@ async function createJarRenderer(): Promise<JarRenderer> {
     const cylHeight = CYL_CONFIG.CYL_BOT - CYL_CONFIG.CYL_TOP
     const cylRadius = CYL_CONFIG.CYL_WIDTH * ASPECT_RATIO / 2
     const points: Vector2[] = []
-    const segments = 16
+    const segments = 4
     for (let i = 0; i <= segments; i++) {
         points.push(new THREE.Vector2(cylRadius, (i / segments - 0.5) * cylHeight))
     }
-    mesh.geometry = new THREE.LatheGeometry(points, 128)
+    mesh.geometry = new THREE.LatheGeometry(points, 72)
     mesh.position.y = 0.5 - (CYL_CONFIG.CYL_TOP + CYL_CONFIG.CYL_BOT) / 2
     mesh.rotation.x = CYL_CONFIG.CYL_CURV * Math.PI / 180
 
@@ -230,6 +243,7 @@ async function createJarRenderer(): Promise<JarRenderer> {
                 metalness: 0,
             })
 
+            material.customProgramCacheKey = () => 'jar-label-v1'
             material.onBeforeCompile = (shader) => {
                 shader.uniforms.uGap = uGap
                 shader.uniforms.uOffset = uOffset
@@ -299,13 +313,62 @@ uniform float uOffset;`
 
 let jarRenderer: JarRenderer | null = null
 const jarMaterials: (JarMaterialItem | undefined)[] = []
+let labelsActivated = false
+let isUnmounted = false
+const labelLoadState = new Uint8Array(products.length) // 0=idle, 1=loading, 2=loaded
+const labelContexts: (CanvasRenderingContext2D | null)[] = new Array(products.length).fill(null)
 
 function setItemRef(el: HTMLElement | null, i: number) {
     if (el) itemRefs.value[i] = el
 }
 
 function setLabelRef(el: HTMLCanvasElement | null, i: number) {
-    if (el) labelRefs.value[i] = el
+    if (el) {
+        labelRefs.value[i] = el
+        labelContexts[i] = el.getContext('2d')
+    }
+}
+
+function ensureLabelLoaded(index: number) {
+    if (!jarRenderer || labelLoadState[index] !== 0) return
+    const product = products[index]
+    if (!product) return
+
+    labelLoadState[index] = 1
+    jarMaterials[index] = jarRenderer.createMaterial(`/images/${product.label}`, () => {
+        if (isUnmounted) return
+        labelLoadState[index] = 2
+        labelReady[index] = 1
+        renderProductLabel(index, labelRotations[index])
+    })
+}
+
+async function activateLabels() {
+    if (labelsActivated) return
+    labelsActivated = true
+
+    const renderer = await createJarRenderer()
+    if (isUnmounted) {
+        renderer.dispose()
+        return
+    }
+    jarRenderer = renderer
+    const firstCanvas = labelRefs.value[0]
+    const baseW = firstCanvas?.offsetWidth || 320
+    const baseH = firstCanvas?.offsetHeight || 515
+    jarRenderer.resize(baseW, baseH)
+    const { width: rw, height: rh } = jarRenderer.getDimensions()
+    for (let i = 0; i < N; i++) {
+        const canvas = labelRefs.value[i]
+        if (canvas && (canvas.width !== rw || canvas.height !== rh)) {
+            canvas.width = rw
+            canvas.height = rh
+        }
+    }
+
+    for (let i = 0; i < N; i++) {
+        if (visibleFlags[i]) ensureLabelLoaded(i)
+    }
 }
 
 function renderProductLabel(index: number, rotation = 0) {
@@ -313,8 +376,9 @@ function renderProductLabel(index: number, rotation = 0) {
     const canvas = labelRefs.value[index]
     if (!canvas) return
 
-    const context = canvas.getContext('2d')
+    const context = labelContexts[index] ?? canvas.getContext('2d')
     if (!context) return
+    labelContexts[index] = context
 
     const offset = CYL_CONFIG.FRONT_ROT / 360 - rotation
     jarRenderer.render(jarMaterials[index]!, offset)
@@ -361,7 +425,7 @@ const lPullX   = new Float32Array(N)
 const lPullY   = new Float32Array(N)
 const lLean    = new Float32Array(N)
 const lLift    = new Float32Array(N)
-const lHoverScale = new Float32Array(N).fill(0.1)
+const lHoverScale = new Float32Array(N).fill(1)
 const lActiveTiltMatch = new Float32Array(N)
 const lActiveProgress = new Float32Array(N)
 const lEdgeScale = new Float32Array(N).fill(1)
@@ -371,6 +435,24 @@ const lSlideRotationInitialized = new Uint8Array(N)
 const lOpacity = new Float32Array(N).fill(1)
 const lBlur    = new Float32Array(N)
 const lBright  = new Float32Array(N).fill(1.1)
+
+// Preallocated scratch buffers & DOM style caches (zero per-frame allocations)
+const itemOffsets = new Float32Array(N)
+const itemDistances = new Float32Array(N)
+const sortedIndices = Array.from({ length: N }, (_, i) => i)
+const visibleIndicesList = new Int8Array(N)
+const visibleFlags = new Uint8Array(N)
+const visibleSlots = new Int8Array(N)
+const edgeFlags = new Uint8Array(N)
+const cachedTransform = new Array<string>(N).fill('')
+const cachedOpacity = new Array<string>(N).fill('')
+const cachedFilter = new Array<string>(N).fill('')
+const cachedZIndex = new Array<string>(N).fill('')
+const cachedVisible = new Int8Array(N).fill(-1)
+const cachedActive = new Int8Array(N).fill(-1)
+const cachedHovered = new Int8Array(N).fill(-1)
+let cachedArtworkShapeTransform = ''
+let cachedArtworkBadgeTransform = ''
 
 // Drag state
 let isDragging    = false
@@ -501,26 +583,36 @@ function getSlideHorizontalOffset(offset: number, spacing: number, vw: number) {
     return offset * spacing + positionOffsetVw * vw / 100
 }
 
-function tick(timestamp: number) {
-    rafId = requestAnimationFrame(tick)
-    const elapsedFrames = previousFrameTime
-        ? Math.min((timestamp - previousFrameTime) / (1000 / 60), 3)
-        : 1
+function scheduleTick() {
+    if (!rafId) {
+        previousFrameTime = 0
+        rafId = requestAnimationFrame(tick)
+    }
+}
+
+function stepFrame(timestamp: number, snap = false): boolean {
+    const elapsedFrames = snap
+        ? 1
+        : previousFrameTime
+            ? Math.min((timestamp - previousFrameTime) / (1000 / 60), 3)
+            : 1
     previousFrameTime = timestamp
 
     const vw = typeof window !== 'undefined' ? window.innerWidth  : 1280
     const vh = typeof window !== 'undefined' ? window.innerHeight : 800
 
+    let anyMotion = false
+
     // 1. Advance carousel position
     if (isDragging) {
-        // While dragging: currentOffset tracks targetOffset instantly
         currentOffset = targetOffset
-    } else {
-        // Drain wheel accumulator: transfer a portion into velocity each frame
+        anyMotion = true
+    } else if (!snap) {
         if (Math.abs(wheelAccum) > 0.0005) {
             const drain  = wheelAccum * (1 - Math.pow(1 - 0.03, elapsedFrames))
             velocity    += drain
             wheelAccum  -= drain
+            anyMotion = true
         } else {
             wheelAccum = 0
         }
@@ -532,13 +624,29 @@ function tick(timestamp: number) {
         targetOffset  = frameLerp(targetOffset, snapped, 0.055, elapsedFrames)
         currentOffset = frameLerp(currentOffset, targetOffset, 0.10, elapsedFrames)
 
-        if (Math.abs(velocity) < 0.0003) velocity = 0
+        if (Math.abs(velocity) < 0.0003) {
+            velocity = 0
+        } else {
+            anyMotion = true
+        }
+
+        if (Math.abs(targetOffset - snapped) < 0.0003 && Math.abs(currentOffset - targetOffset) < 0.0003) {
+            targetOffset = snapped
+            currentOffset = snapped
+        } else {
+            anyMotion = true
+        }
     }
 
     // 2. Smooth mouse
     if (hasPointer) {
+        const prevMx = mouseLerp.x
+        const prevMy = mouseLerp.y
         mouseLerp.x = frameLerp(mouseLerp.x, mouse.x, 0.09, elapsedFrames)
         mouseLerp.y = frameLerp(mouseLerp.y, mouse.y, 0.09, elapsedFrames)
+        if (Math.abs(mouseLerp.x - mouse.x) > 0.05 || Math.abs(mouseLerp.y - mouse.y) > 0.05 || Math.abs(mouseLerp.x - prevMx) > 0.01 || Math.abs(mouseLerp.y - prevMy) > 0.01) {
+            anyMotion = true
+        }
     }
     const sectionMouseY = sectionHeight > 0
         ? Math.min(1, Math.max(-1, (mouseLerp.y / sectionHeight) * 2 - 1))
@@ -546,46 +654,59 @@ function tick(timestamp: number) {
     const sectionMouseX = sectionWidth > 0
         ? Math.min(1, Math.max(-1, (mouseLerp.x / sectionWidth) * 2 - 1))
         : 0
-    sectionMouseOffsetY = frameLerp(
-        sectionMouseOffsetY,
-        hasPointer ? sectionMouseY * SECTION_MOUSE_VERTICAL_RANGE : 0,
-        0.08,
-        elapsedFrames,
-    )
+    const targetSectionMouseOffsetY = hasPointer ? sectionMouseY * SECTION_MOUSE_VERTICAL_RANGE : 0
+    sectionMouseOffsetY = snap
+        ? targetSectionMouseOffsetY
+        : frameLerp(sectionMouseOffsetY, targetSectionMouseOffsetY, 0.08, elapsedFrames)
+    if (Math.abs(sectionMouseOffsetY - targetSectionMouseOffsetY) > 0.005) anyMotion = true
+    else sectionMouseOffsetY = targetSectionMouseOffsetY
+
     const artworkTargetX = hasPointer ? -sectionMouseX : 0
     const artworkTargetY = hasPointer ? -sectionMouseY : 0
-    artworkShapeOffset.x = frameLerp(
-        artworkShapeOffset.x,
-        artworkTargetX * ARTWORK_SHAPE_PARALLAX_RANGE,
-        ARTWORK_PARALLAX_EASE,
-        elapsedFrames,
-    )
-    artworkShapeOffset.y = frameLerp(
-        artworkShapeOffset.y,
-        artworkTargetY * ARTWORK_SHAPE_PARALLAX_RANGE,
-        ARTWORK_PARALLAX_EASE,
-        elapsedFrames,
-    )
-    artworkBadgeOffset.x = frameLerp(
-        artworkBadgeOffset.x,
-        artworkTargetX * ARTWORK_BADGE_PARALLAX_RANGE,
-        ARTWORK_PARALLAX_EASE,
-        elapsedFrames,
-    )
-    artworkBadgeOffset.y = frameLerp(
-        artworkBadgeOffset.y,
-        artworkTargetY * ARTWORK_BADGE_PARALLAX_RANGE,
-        ARTWORK_PARALLAX_EASE,
-        elapsedFrames,
-    )
+    const targetShapeX = artworkTargetX * ARTWORK_SHAPE_PARALLAX_RANGE
+    const targetShapeY = artworkTargetY * ARTWORK_SHAPE_PARALLAX_RANGE
+    const targetBadgeX = artworkTargetX * ARTWORK_BADGE_PARALLAX_RANGE
+    const targetBadgeY = artworkTargetY * ARTWORK_BADGE_PARALLAX_RANGE
+
+    if (snap) {
+        artworkShapeOffset.x = targetShapeX
+        artworkShapeOffset.y = targetShapeY
+        artworkBadgeOffset.x = targetBadgeX
+        artworkBadgeOffset.y = targetBadgeY
+    } else {
+        artworkShapeOffset.x = frameLerp(artworkShapeOffset.x, targetShapeX, ARTWORK_PARALLAX_EASE, elapsedFrames)
+        artworkShapeOffset.y = frameLerp(artworkShapeOffset.y, targetShapeY, ARTWORK_PARALLAX_EASE, elapsedFrames)
+        artworkBadgeOffset.x = frameLerp(artworkBadgeOffset.x, targetBadgeX, ARTWORK_PARALLAX_EASE, elapsedFrames)
+        artworkBadgeOffset.y = frameLerp(artworkBadgeOffset.y, targetBadgeY, ARTWORK_PARALLAX_EASE, elapsedFrames)
+        if (
+            Math.abs(artworkShapeOffset.x - targetShapeX) > 0.005 ||
+            Math.abs(artworkShapeOffset.y - targetShapeY) > 0.005 ||
+            Math.abs(artworkBadgeOffset.x - targetBadgeX) > 0.005 ||
+            Math.abs(artworkBadgeOffset.y - targetBadgeY) > 0.005
+        ) {
+            anyMotion = true
+        } else {
+            artworkShapeOffset.x = targetShapeX
+            artworkShapeOffset.y = targetShapeY
+            artworkBadgeOffset.x = targetBadgeX
+            artworkBadgeOffset.y = targetBadgeY
+        }
+    }
+
     if (artworkShapeElement.value) {
-        artworkShapeElement.value.style.transform =
-            `translate3d(${artworkShapeOffset.x}px, ${artworkShapeOffset.y}px, 0) scale(0.96)`
+        const nextShapeTransform = `translate3d(${artworkShapeOffset.x.toFixed(2)}px, ${artworkShapeOffset.y.toFixed(2)}px, 0) scale(0.96)`
+        if (nextShapeTransform !== cachedArtworkShapeTransform) {
+            cachedArtworkShapeTransform = nextShapeTransform
+            artworkShapeElement.value.style.transform = nextShapeTransform
+        }
     }
     if (artworkBadgeElement.value) {
         const badgeRotation = (currentOffset - INITIAL_CAROUSEL_OFFSET) * BADGE_ROTATION_DEGREES_PER_SLIDE
-        artworkBadgeElement.value.style.transform =
-            `translate3d(calc(-52% + ${artworkBadgeOffset.x}px), ${artworkBadgeOffset.y}px, 0) rotate(${badgeRotation}deg)`
+        const nextBadgeTransform = `translate3d(calc(-52% + ${artworkBadgeOffset.x.toFixed(2)}px), ${artworkBadgeOffset.y.toFixed(2)}px, 0) rotate(${badgeRotation.toFixed(3)}deg)`
+        if (nextBadgeTransform !== cachedArtworkBadgeTransform) {
+            cachedArtworkBadgeTransform = nextBadgeTransform
+            artworkBadgeElement.value.style.transform = nextBadgeTransform
+        }
     }
 
     // 3. Per-product update
@@ -604,30 +725,50 @@ function tick(timestamp: number) {
         previousActiveIndex = activeIdx
         if (activeIdx === FOURTH_PRODUCT_INDEX) startLabelSpin(FOURTH_PRODUCT_INDEX)
     }
-    // Determine max visible products: 5 for desktop (> 1024px), 3 for tablet & mobile (<= 1024px)
     const maxVisible = vw > 1024 ? 5 : 3
 
-    // Find the closest products to currentOffset
-    const itemsByDistance: { index: number; dist: number; offset: number }[] = []
-    for (let i = 0; i < N; i++) {
-        const offset = wrap(i - currentOffset)
-        itemsByDistance.push({ index: i, offset, dist: Math.abs(offset) })
-    }
-    itemsByDistance.sort((a, b) => a.dist - b.dist || a.offset - b.offset)
-    const visibleItems = itemsByDistance.slice(0, maxVisible)
-    const visibleItemsByPosition = visibleItems.slice().sort((a, b) => a.offset - b.offset)
-    const visibleIndices = new Set(visibleItems.map(item => item.index))
-    const visibleSlotByIndex = new Map(visibleItemsByPosition.map((item, slot) => [item.index, slot]))
-    const edgeIndices = new Set(visibleItems
-        .slice()
-        .sort((a, b) => a.offset - b.offset)
-        .filter((_, index, items) => index === 0 || index === items.length - 1)
-        .map(item => item.index))
+    visibleFlags.fill(0)
+    visibleSlots.fill(-1)
+    edgeFlags.fill(0)
 
     for (let i = 0; i < N; i++) {
-        const offset    = wrap(i - currentOffset)
-        const distance  = Math.abs(offset)
-        const isVisible = visibleIndices.has(i)
+        const offset = wrap(i - currentOffset)
+        itemOffsets[i] = offset
+        itemDistances[i] = Math.abs(offset)
+        sortedIndices[i] = i
+    }
+    sortedIndices.sort((a, b) => (itemDistances[a]! - itemDistances[b]!) || (itemOffsets[a]! - itemOffsets[b]!))
+    for (let k = 0; k < maxVisible; k++) {
+        const idx = sortedIndices[k]!
+        visibleIndicesList[k] = idx
+        visibleFlags[idx] = 1
+    }
+    for (let a = 1; a < maxVisible; a++) {
+        const key = visibleIndicesList[a]!
+        const keyOff = itemOffsets[key]!
+        let b = a - 1
+        while (b >= 0 && itemOffsets[visibleIndicesList[b]!]! > keyOff) {
+            visibleIndicesList[b + 1] = visibleIndicesList[b]!
+            b--
+        }
+        visibleIndicesList[b + 1] = key
+    }
+    for (let slot = 0; slot < maxVisible; slot++) {
+        const idx = visibleIndicesList[slot]!
+        visibleSlots[idx] = slot
+        if (slot === 0 || slot === maxVisible - 1) {
+            edgeFlags[idx] = 1
+        }
+    }
+
+    for (let i = 0; i < N; i++) {
+        const offset    = itemOffsets[i]!
+        const distance  = itemDistances[i]!
+        const isVisible = visibleFlags[i] === 1
+
+        if (isVisible && labelsActivated && labelLoadState[i] === 0) {
+            ensureLabelLoaded(i)
+        }
 
         // Target mouse-attraction values
         let tPullX = 0, tPullY = 0, tLean = 0, tLift = 0
@@ -650,57 +791,118 @@ function tick(timestamp: number) {
             tLift  = 0.12 * influence
         }
 
-        lPullX[i] = frameLerp(lPullX[i], tPullX, pullEase, elapsedFrames)
-        lPullY[i] = frameLerp(lPullY[i], tPullY, pullEase, elapsedFrames)
-        lLean[i]  = frameLerp(lLean[i],  tLean,  pullEase, elapsedFrames)
-        lLift[i]  = frameLerp(lLift[i],  tLift,  pullEase, elapsedFrames)
+        if (snap) {
+            lPullX[i] = tPullX
+            lPullY[i] = tPullY
+            lLean[i]  = tLean
+            lLift[i]  = tLift
+        } else {
+            lPullX[i] = frameLerp(lPullX[i]!, tPullX, pullEase, elapsedFrames)
+            lPullY[i] = frameLerp(lPullY[i]!, tPullY, pullEase, elapsedFrames)
+            lLean[i]  = frameLerp(lLean[i]!,  tLean,  pullEase, elapsedFrames)
+            lLift[i]  = frameLerp(lLift[i]!,  tLift,  pullEase, elapsedFrames)
+            if (
+                Math.abs(lPullX[i]! - tPullX) > 0.005 ||
+                Math.abs(lPullY[i]! - tPullY) > 0.005 ||
+                Math.abs(lLean[i]!  - tLean)  > 0.005 ||
+                Math.abs(lLift[i]!  - tLift)  > 0.0005
+            ) {
+                anyMotion = true
+            } else {
+                lPullX[i] = tPullX
+                lPullY[i] = tPullY
+                lLean[i]  = tLean
+                lLift[i]  = tLift
+            }
+        }
 
         const tOpacity = isVisible ? Math.max(0.45, 1 - Math.max(0, distance - 1) * 0.16) : 0
         const tBlur    = Math.min(4, distance * 1.3)
         const tBright  = Math.max(0.7, 1.1 - distance * 0.1)
-        lOpacity[i] = frameLerp(lOpacity[i], tOpacity, visualEase, elapsedFrames)
-        lBlur[i]    = frameLerp(lBlur[i],    tBlur,    visualEase, elapsedFrames)
-        lBright[i]  = frameLerp(lBright[i],  tBright,  visualEase, elapsedFrames)
+        if (snap) {
+            lOpacity[i] = tOpacity
+            lBlur[i]    = tBlur
+            lBright[i]  = tBright
+        } else {
+            lOpacity[i] = frameLerp(lOpacity[i]!, tOpacity, visualEase, elapsedFrames)
+            lBlur[i]    = frameLerp(lBlur[i]!,    tBlur,    visualEase, elapsedFrames)
+            lBright[i]  = frameLerp(lBright[i]!,  tBright,  visualEase, elapsedFrames)
+            if (
+                Math.abs(lOpacity[i]! - tOpacity) > 0.0005 ||
+                Math.abs(lBlur[i]!    - tBlur)    > 0.005 ||
+                Math.abs(lBright[i]!  - tBright)  > 0.0005
+            ) {
+                anyMotion = true
+            } else {
+                lOpacity[i] = tOpacity
+                lBlur[i]    = tBlur
+                lBright[i]  = tBright
+            }
+        }
 
         const el = itemRefs.value[i]
         if (!el) continue
 
-        const isHov      = hoveredIndex === i && !isDragging
-        const spinStartedAt = labelSpinStartedAt[i]
-        if (spinStartedAt >= 0 && timestamp >= spinStartedAt) {
-            const hoverElapsed = timestamp - spinStartedAt
-            if (hoverElapsed >= LABEL_SPIN_DURATION) {
-                labelRotations[i] = labelSpinStartRotations[i] + 1
-                labelSpinStartedAt[i] = -1
-            } else {
-                const progress = hoverElapsed / LABEL_SPIN_DURATION
-                labelRotations[i] = labelSpinStartRotations[i] + easeInOutQuint(progress)
+        const isHov         = hoveredIndex === i && !isDragging
+        const spinStartedAt = labelSpinStartedAt[i]!
+        if (spinStartedAt >= 0) {
+            anyMotion = true
+            if (timestamp >= spinStartedAt) {
+                const hoverElapsed = timestamp - spinStartedAt
+                if (hoverElapsed >= LABEL_SPIN_DURATION) {
+                    labelRotations[i] = labelSpinStartRotations[i]! + 1
+                    labelSpinStartedAt[i] = -1
+                } else {
+                    const progress = hoverElapsed / LABEL_SPIN_DURATION
+                    labelRotations[i] = labelSpinStartRotations[i]! + easeInOutQuint(progress)
+                }
             }
         }
-        if (!Number.isFinite(renderedLabelRotations[i]) || Math.abs(labelRotations[i] - renderedLabelRotations[i]) > LABEL_ROTATION_RENDER_THRESHOLD) {
+        if (isVisible && labelsActivated && labelReady[i] && (!Number.isFinite(renderedLabelRotations[i]) || Math.abs(labelRotations[i]! - renderedLabelRotations[i]!) > LABEL_ROTATION_RENDER_THRESHOLD)) {
             renderProductLabel(i, labelRotations[i])
         }
-        const lift       = lLift[i]
-        lHoverScale[i] = frameLerp(lHoverScale[i], isHov ? 1.001 : 1, 0.12, elapsedFrames)
-        lEdgeScale[i] = frameLerp(lEdgeScale[i], edgeIndices.has(i) ? 0.7 : 1, 0.12, elapsedFrames)
-        const visibleSlot = visibleSlotByIndex.get(i)
+
+        const tHoverScale = isHov ? 1.001 : 1
+        const tEdgeScale = edgeFlags[i] === 1 ? 0.7 : 1
+        const tActiveProg = i === activeIdx ? 1 : 0
+        if (snap) {
+            lHoverScale[i] = tHoverScale
+            lEdgeScale[i] = tEdgeScale
+            lActiveProgress[i] = tActiveProg
+        } else {
+            lHoverScale[i] = frameLerp(lHoverScale[i]!, tHoverScale, 0.12, elapsedFrames)
+            lEdgeScale[i] = frameLerp(lEdgeScale[i]!, tEdgeScale, 0.12, elapsedFrames)
+            lActiveProgress[i] = frameLerp(lActiveProgress[i]!, tActiveProg, 0.07, elapsedFrames)
+            if (
+                Math.abs(lHoverScale[i]! - tHoverScale) > 0.0002 ||
+                Math.abs(lEdgeScale[i]! - tEdgeScale) > 0.0005 ||
+                Math.abs(lActiveProgress[i]! - tActiveProg) > 0.0005
+            ) {
+                anyMotion = true
+            } else {
+                lHoverScale[i] = tHoverScale
+                lEdgeScale[i] = tEdgeScale
+                lActiveProgress[i] = tActiveProg
+            }
+        }
+
+        const visibleSlot = visibleSlots[i]!
         const animateSlide = vw <= 1024
             ? offset < -0.5
                 ? animateLeftEdgeSlide
                 : offset > 0.5
                     ? animateRightEdgeSlide
                     : animateCenterSlide
-            : visibleSlot === undefined
+            : visibleSlot < 0
                 ? animateLeftCenterSlide
-                : visibleSlideAnimations[visibleSlot]
-        lActiveProgress[i] = frameLerp(lActiveProgress[i], i === activeIdx ? 1 : 0, 0.07, elapsedFrames)
+                : visibleSlideAnimations[visibleSlot]!
         const { scale: slideScale, rotation: targetRotation } = animateSlide({
             distance,
-            activeProgress: lActiveProgress[i],
-            edgeScale: lEdgeScale[i],
-            lift,
-            hoverScale: lHoverScale[i],
-            lean: lLean[i],
+            activeProgress: lActiveProgress[i]!,
+            edgeScale: lEdgeScale[i]!,
+            lift: lLift[i]!,
+            hoverScale: lHoverScale[i]!,
+            lean: lLean[i]!,
         })
         let targetScale = slideScale
         if (vw > 480 && vw <= 1024) {
@@ -710,30 +912,88 @@ function tick(timestamp: number) {
                 targetScale *= offset < 0 ? 0.82 : 0.9
             }
         }
-        if (lSlideRotationInitialized[i]) {
-            lSlideRotation[i] = frameLerp(lSlideRotation[i], targetRotation, 0.08, elapsedFrames)
-        } else {
+        if (snap || !lSlideRotationInitialized[i]) {
             lSlideRotation[i] = targetRotation
             lSlideRotationInitialized[i] = 1
+        } else {
+            lSlideRotation[i] = frameLerp(lSlideRotation[i]!, targetRotation, 0.08, elapsedFrames)
+            if (Math.abs(lSlideRotation[i]! - targetRotation) > 0.005) {
+                anyMotion = true
+            } else {
+                lSlideRotation[i] = targetRotation
+            }
         }
         if (isVisible) {
-            lSlideScale[i] = frameLerp(lSlideScale[i], targetScale, 0.09, elapsedFrames)
+            if (snap) {
+                lSlideScale[i] = targetScale
+            } else {
+                lSlideScale[i] = frameLerp(lSlideScale[i]!, targetScale, 0.09, elapsedFrames)
+                if (Math.abs(lSlideScale[i]! - targetScale) > 0.0005) {
+                    anyMotion = true
+                } else {
+                    lSlideScale[i] = targetScale
+                }
+            }
         } else {
             lSlideScale[i] = 0.68
         }
 
-        const translateX = getSlideHorizontalOffset(offset, spacing, vw) + lPullX[i]
-        const translateY = Math.max(offset, 0) * vertSpacing + lPullY[i] + sectionMouseOffsetY
-        el.style.transform = `translate3d(calc(-50% + ${translateX}px), calc(-50% + ${translateY}px), 0) rotate(${lSlideRotation[i]}deg) scale(${lSlideScale[i]})`
-        el.style.opacity   = String(lOpacity[i])
-        el.style.filter    = `brightness(${lBright[i]}) blur(${lBlur[i]}px)`
-        el.style.zIndex    = String(isHov ? 20 : 10 - Math.round(distance))
+        const visNum = isVisible ? 1 : 0
+        if (cachedVisible[i] !== visNum) {
+            cachedVisible[i] = visNum
+            el.style.visibility    = isVisible ? '' : 'hidden'
+            el.style.pointerEvents = isVisible ? '' : 'none'
+        }
 
-        el.style.visibility    = isVisible ? '' : 'hidden'
-        el.style.pointerEvents = isVisible ? '' : 'none'
+        if (isVisible) {
+            const translateX = getSlideHorizontalOffset(offset, spacing, vw) + lPullX[i]!
+            const translateY = Math.max(offset, 0) * vertSpacing + lPullY[i]! + sectionMouseOffsetY
+            const nextTransform = `translate3d(calc(-50% + ${translateX.toFixed(2)}px), calc(-50% + ${translateY.toFixed(2)}px), 0) rotate(${lSlideRotation[i]!.toFixed(3)}deg) scale(${lSlideScale[i]!.toFixed(4)})`
+            if (nextTransform !== cachedTransform[i]) {
+                cachedTransform[i] = nextTransform
+                el.style.transform = nextTransform
+            }
+            const nextOpacity = lOpacity[i]!.toFixed(3)
+            if (nextOpacity !== cachedOpacity[i]) {
+                cachedOpacity[i] = nextOpacity
+                el.style.opacity = nextOpacity
+            }
+            const nextFilter = `brightness(${lBright[i]!.toFixed(3)}) blur(${lBlur[i]!.toFixed(2)}px)`
+            if (nextFilter !== cachedFilter[i]) {
+                cachedFilter[i] = nextFilter
+                el.style.filter = nextFilter
+            }
+            const nextZ = String(isHov ? 20 : 10 - Math.round(distance))
+            if (nextZ !== cachedZIndex[i]) {
+                cachedZIndex[i] = nextZ
+                el.style.zIndex = nextZ
+            }
+        } else if (cachedOpacity[i] !== '0') {
+            cachedOpacity[i] = '0'
+            el.style.opacity = '0'
+        }
 
-        el.classList.toggle('is-active',  i === activeIdx)
-        el.classList.toggle('is-hovered', isHov)
+        const activeNum = i === activeIdx ? 1 : 0
+        if (cachedActive[i] !== activeNum) {
+            cachedActive[i] = activeNum
+            el.classList.toggle('is-active', activeNum === 1)
+        }
+        const hovNum = isHov ? 1 : 0
+        if (cachedHovered[i] !== hovNum) {
+            cachedHovered[i] = hovNum
+            el.classList.toggle('is-hovered', hovNum === 1)
+        }
+    }
+
+    return anyMotion
+}
+
+function tick(timestamp: number) {
+    rafId = 0
+    if (stepFrame(timestamp, false)) {
+        rafId = requestAnimationFrame(tick)
+    } else {
+        previousFrameTime = 0
     }
 }
 
@@ -752,11 +1012,13 @@ function onSectionPointerMove(e: PointerEvent) {
     mouse.y = e.clientY - r.top
     sectionWidth = r.width
     sectionHeight = r.height
+    scheduleTick()
 }
 
 function onPointerEnter(e: PointerEvent) {
     if (e.pointerType !== 'mouse') return
     hasPointer = true
+    scheduleTick()
 }
 
 function onPointerLeave(e: PointerEvent) {
@@ -765,12 +1027,14 @@ function onPointerLeave(e: PointerEvent) {
     hoveredIndex = -1
     clearTimeout(productHoverTimeout)
     hideCursorLabel()
+    scheduleTick()
 }
 
 function startLabelSpin(index: number) {
     if (labelSpinStartedAt[index] >= 0) return
     labelSpinStartRotations[index] = labelRotations[index]
     labelSpinStartedAt[index] = performance.now()
+    scheduleTick()
 }
 
 function onProductPointerEnter(e: PointerEvent, i: number) {
@@ -778,6 +1042,7 @@ function onProductPointerEnter(e: PointerEvent, i: number) {
     clearTimeout(productHoverTimeout)
     hoveredIndex = i
     showCursorLabel('Discover the product')
+    scheduleTick()
     if (labelSpinStartedAt[i] < 0) {
         productHoverTimeout = setTimeout(() => {
             if (hoveredIndex === i) {
@@ -795,6 +1060,7 @@ function onProductPointerLeave(e: PointerEvent, i: number) {
         if (hoveredIndex === i) {
             hoveredIndex = -1
             hideCursorLabel()
+            scheduleTick()
         }
     }, 80)
 }
@@ -811,6 +1077,7 @@ function onTrackPointerDown(e: PointerEvent) {
     hoveredIndex    = -1;
     hideCursorLabel()
     if (trackElement.value) trackElement.value.classList.add('is-dragging')
+    scheduleTick()
 }
 
 const trackElement = ref<HTMLElement | null>(null)
@@ -829,6 +1096,7 @@ function onTrackPointerMove(e: PointerEvent) {
     velocity = lerp(velocity, -unit, 0.4)
 
     targetOffset = dragStartOffset - rawDrag / spacing
+    scheduleTick()
 }
 
 function onTrackPointerUp(e: PointerEvent) {
@@ -836,6 +1104,7 @@ function onTrackPointerUp(e: PointerEvent) {
     isDragging = false
 
     if (trackElement.value) trackElement.value.classList.remove('is-dragging')
+    scheduleTick()
 
     if (suppressClick) {
         clearTimeout(suppressClickTimeout)
@@ -871,17 +1140,18 @@ function onKeydown(e: KeyboardEvent) {
         e.preventDefault()
         targetOffset -= 1
         velocity = 0
+        scheduleTick()
     } else if (e.key === 'ArrowRight') {
         e.preventDefault()
         targetOffset += 1
         velocity = 0
+        scheduleTick()
     }
 }
 
 // ── Wheel / scroll handler ────────────────────────────────────────────────────
 let wheelAccum = 0
 let wheelTimeout: ReturnType<typeof setTimeout> | undefined
-let jarIdleId: number | null = null
 
 function onWheel(e: WheelEvent) {
     e.preventDefault()
@@ -892,33 +1162,37 @@ function onWheel(e: WheelEvent) {
 
     const spacing = getSlideSpacing()
     wheelAccum += delta / spacing
+    scheduleTick()
 
     clearTimeout(wheelTimeout)
     wheelTimeout = setTimeout(() => { wheelAccum = 0 }, 150)
 }
 
 function onWindowResize() {
-    if (!jarRenderer) return
-    const firstCanvas = labelRefs.value[0]
-    const baseW = firstCanvas?.offsetWidth || 540
-    const baseH = firstCanvas?.offsetHeight || 869
-    jarRenderer.resize(baseW, baseH)
-    const { width: rw, height: rh } = jarRenderer.getDimensions()
-    for (let i = 0; i < N; i++) {
-        const canvas = labelRefs.value[i]
-        if (canvas) {
-            canvas.width = rw
-            canvas.height = rh
+    if (jarRenderer) {
+        const firstCanvas = labelRefs.value[0]
+        const baseW = firstCanvas?.offsetWidth || 320
+        const baseH = firstCanvas?.offsetHeight || 515
+        jarRenderer.resize(baseW, baseH)
+        const { width: rw, height: rh } = jarRenderer.getDimensions()
+        for (let i = 0; i < N; i++) {
+            const canvas = labelRefs.value[i]
+            if (canvas && (canvas.width !== rw || canvas.height !== rh)) {
+                canvas.width = rw
+                canvas.height = rh
+            }
+            renderedLabelRotations[i] = Number.NaN
         }
-        renderedLabelRotations[i] = Number.NaN
     }
+    stepFrame(performance.now(), true)
 }
 
 onMounted(() => {
-    if (
-        isPageTransitionLifting.value ||
+    const canShowNow = isPageTransitionLifting.value ||
+        introClosing.value ||
         (isAppReady.value && !isPageTransitionActive.value)
-    ) {
+
+    if (canShowNow) {
         revealArtwork()
     }
 
@@ -933,92 +1207,34 @@ onMounted(() => {
         }, 1000)
     }
 
-    const initializeJarRenderer = async () => {
-        jarRenderer = await createJarRenderer()
-        const firstCanvas = labelRefs.value[0]
-        const baseW = firstCanvas?.offsetWidth || 540
-        const baseH = firstCanvas?.offsetHeight || 869
-        jarRenderer.resize(baseW, baseH)
-        const { width: rw, height: rh } = jarRenderer.getDimensions()
-
-        products.forEach((product, index) => {
-            const canvas = labelRefs.value[index]
-            if (canvas) {
-                canvas.width = rw
-                canvas.height = rh
-            }
-            jarMaterials[index] = jarRenderer!.createMaterial(`/images/${product.label}`, () => {
-                labelReady[index] = 1
-                renderProductLabel(index, labelRotations[index])
-            })
-        })
-    }
-
-    if ('requestIdleCallback' in window) {
-        jarIdleId = window.requestIdleCallback(() => {
-            jarIdleId = null
-            void initializeJarRenderer()
-        }, { timeout: 1500 })
-    } else {
-        jarIdleId = window.setTimeout(() => {
-            jarIdleId = null
-            void initializeJarRenderer()
-        }, 150)
-    }
-
     window.addEventListener('resize', onWindowResize)
-
-    const vw = typeof window !== 'undefined' ? window.innerWidth : 1280
-    const maxVisible = vw > 1024 ? 5 : 3
-    const itemsByDistance: { index: number; dist: number; offset: number }[] = []
-    for (let i = 0; i < N; i++) {
-        const offset = wrap(i - currentOffset)
-        itemsByDistance.push({ index: i, offset, dist: Math.abs(offset) })
-    }
-    itemsByDistance.sort((a, b) => a.dist - b.dist || a.offset - b.offset)
-    const initialVisible = new Set(itemsByDistance.slice(0, maxVisible).map(item => item.index))
-
-    for (let i = 0; i < N; i++) {
-        const d = Math.abs(wrap(i - currentOffset))
-        const isVis = initialVisible.has(i)
-        lOpacity[i] = isVis ? Math.max(0.45, 1 - d * 0.18) : 0
-        lBlur[i]    = isVis ? Math.min(3, d * 1.2) : 5
-        lBright[i]  = isVis ? Math.max(0.75, 1.1 - d * 0.1) : 0.6
-
-        const el = itemRefs.value[i]
-        if (el && !isVis) {
-            el.style.visibility = 'hidden'
-            el.style.opacity = '0'
-            el.style.pointerEvents = 'none'
-        }
-    }
-
     sliderElement.value?.addEventListener('wheel', onWheel, { passive: false })
-    rafId = requestAnimationFrame(tick)
+
+    // Snap initial carousel layout synchronously in a single pass with 0 continuous rAF overhead
+    stepFrame(performance.now(), true)
+
+    if (canShowNow || isAppReady.value) {
+        void activateLabels()
+    }
 })
 
 onBeforeUnmount(() => {
-    if (jarIdleId !== null) {
-        if ('cancelIdleCallback' in window) {
-            window.cancelIdleCallback(jarIdleId)
-        } else {
-            window.clearTimeout(jarIdleId)
-        }
-        jarIdleId = null
-    }
+    isUnmounted = true
     if (artworkRevealTimer !== null) {
         window.clearTimeout(artworkRevealTimer)
     }
     if (productSliderRevealTimer !== null) {
         window.clearTimeout(productSliderRevealTimer)
     }
-    cancelAnimationFrame(rafId)
+    if (rafId) cancelAnimationFrame(rafId)
+    rafId = 0
     clearTimeout(suppressClickTimeout)
     clearTimeout(productHoverTimeout)
     clearTimeout(wheelTimeout)
     sliderElement.value?.removeEventListener('wheel', onWheel)
     window.removeEventListener('resize', onWindowResize)
     jarMaterials.forEach((m) => m?.dispose())
+    jarMaterials.length = 0
     jarRenderer?.dispose()
     jarRenderer = null
 })
@@ -1037,8 +1253,8 @@ onBeforeUnmount(() => {
         @pointerleave="onPointerLeave"
     >
         <div class="banner-artwork" :class="{ 'is-visible': isArtworkVisible }" aria-hidden="true">
-            <img ref="artworkShapeElement" class="banner-artwork__shape" src="/images/back-slider-home.webp" alt="" fetchpriority="high" width="995" height="1600" />
-            <img ref="artworkBadgeElement" class="banner-artwork__badge" src="/images/circle-text-en.webp" alt="" fetchpriority="high" width="995" height="1600" />
+            <img ref="artworkShapeElement" class="banner-artwork__shape" src="/images/back-slider-home.webp" alt="" fetchpriority="high" width="1407" height="601" />
+            <img ref="artworkBadgeElement" class="banner-artwork__badge" src="/images/circle-text-en.webp" alt="" fetchpriority="high" width="885" height="884" />
         </div>
 
         <div

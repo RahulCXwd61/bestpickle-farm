@@ -57,7 +57,7 @@ const fruits = Array.from({ length: DUPLICATION_COUNT }, (_, copyIndex) =>
 ).flat()
 
 const stageRef = ref<HTMLElement | null>(null)
-const percent = ref(0)
+const markRef = ref<HTMLElement | null>(null)
 const isClosing = ref(false)
 const isHidden = ref(false)
 const isProgressDone = ref(false)
@@ -100,9 +100,9 @@ function cleanup() {
 
 async function initializePhysics() {
     try {
-        const { createFruitPhysicsStage } = await import('~/utils/fruitPhysics')
+        const { createLoaderFruitPhysicsStage } = await import('~/utils/loaderFruitPhysics')
         if (isUnmounted || hasClosed || !stageRef.value) return
-        physicsStage = createFruitPhysicsStage(stageRef.value, {
+        physicsStage = createLoaderFruitPhysicsStage(stageRef.value, {
             gravity: props.gravity,
             settledRatio: SETTLED_RATIO,
             onSettled,
@@ -150,10 +150,15 @@ function onSettled() {
 
 function startProgress() {
     let startTime = 0
+    let lastPct = -1
     const step = (now: number) => {
         if (!startTime) startTime = now
         const progress = Math.min(1, (now - startTime) / props.progressDurationMs)
-        percent.value = Math.round((1 - (1 - progress) ** 3) * 100)
+        const nextPct = Math.round((1 - (1 - progress) ** 3) * 100)
+        if (nextPct !== lastPct) {
+            lastPct = nextPct
+            if (markRef.value) markRef.value.textContent = `${nextPct}% `
+        }
         if (progress < 1) {
             rafId = requestAnimationFrame(step)
             return
@@ -206,7 +211,7 @@ onUnmounted(() => {
         aria-hidden="true"
     >
         <div class="fruit-loader__content">
-            <div class="fruit-loader__mark">{{ percent }}% </div>
+            <div ref="markRef" class="fruit-loader__mark">0% </div>
             <div ref="stageRef" class="fruit-loader__stage" data-fruit-loader-ready="false">
                 <div
                     v-for="(fruit, index) in fruits"

@@ -65,6 +65,36 @@ a {
     width: 100%;
 }
 
+.banner-artwork {
+    inset: auto 50% 0;
+    opacity: 0;
+    pointer-events: none;
+    position: absolute;
+    transform: translateX(-50%) translateY(3%) scale(0.96);
+    transition: opacity 1.2s cubic-bezier(0.22, 1, 0.36, 1), transform 1.2s cubic-bezier(0.22, 1, 0.36, 1);
+    width: clamp(750px, 80vw, 9999px);
+    z-index: 1;
+}
+
+.banner-artwork.is-visible {
+    opacity: 1;
+    transform: translateX(-50%) translateY(1%) scale(1);
+}
+
+.banner-artwork__shape {
+    height: auto;
+    width: 100%;
+}
+
+.banner-artwork__badge {
+    height: auto;
+    left: 50%;
+    position: absolute;
+    top: 20%;
+    transform: translateX(-52%);
+    width: 80%;
+}
+
 .banner-track {
     height: min(68vh, 560em);
     left: 54%;
@@ -94,6 +124,14 @@ a {
 }
 
 @media (max-width: 480px) {
+    .banner-artwork {
+        width: 120vw;
+    }
+
+    .banner-artwork__badge {
+        width: 72%;
+    }
+
     .banner-track {
         height: 58svh;
         left: 50%;

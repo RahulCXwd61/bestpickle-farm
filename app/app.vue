@@ -21,7 +21,7 @@ const isHeaderReady = computed(() => introClosing.value || introCovered.value ||
                 <AppHeader />
             </div>
             <NuxtPage />
-            <AppFooter v-if="route.path !== '/' && !route.path.startsWith('/contacts')" />
+            <LazyAppFooter v-if="route.path !== '/' && !route.path.startsWith('/contacts')" />
             <SiteCursorLabel />
         </div>
         <SiteTransition />
