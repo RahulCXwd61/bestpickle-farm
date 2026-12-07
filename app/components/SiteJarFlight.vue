@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onUnmounted, ref, watch } from 'vue'
-import { createProductJar, type ProductJarInstance } from '~/utils/productJar'
+import type { ProductJarInstance } from '~/utils/productJar'
 import type { JarFlightRect, JarFlightState } from '~/composables/usePageTransition'
 
 const FLIGHT_DURATION_MS = 2000
@@ -87,16 +87,22 @@ function resetFlight() {
     jarFlight.value = null
 }
 
-function startJarWebGL(el: HTMLElement, labelUrl: string, gen: number) {
+async function startJarWebGL(el: HTMLElement, labelUrl: string, gen: number) {
     if (gen !== runGeneration) return
-    jarInstance = createProductJar(el, {
-        labelUrl,
-        onReady: () => {
-            if (gen === runGeneration) {
-                isLabelReady.value = true
-            }
-        },
-    })
+    try {
+        const { createProductJar } = await import('~/utils/productJar')
+        if (gen !== runGeneration) return
+        jarInstance = createProductJar(el, {
+            labelUrl,
+            onReady: () => {
+                if (gen === runGeneration) {
+                    isLabelReady.value = true
+                }
+            },
+        })
+    } catch (error) {
+        console.error('Failed to initialize transition jar renderer', error)
+    }
 }
 
 const cloneStyle = computed(() => {

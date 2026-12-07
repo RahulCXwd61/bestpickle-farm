@@ -1,4 +1,8 @@
 // https://nuxt.com/docs/api/configuration/nuxt-config
+import { readFileSync } from 'node:fs'
+
+const criticalCss = readFileSync(new URL('./public/css/critical.css', import.meta.url), 'utf8')
+
 export default defineNuxtConfig({
   srcDir: 'app/',
   dir: {
@@ -9,11 +13,32 @@ export default defineNuxtConfig({
   devtools: { enabled: false },
   app: {
     head: {
+      htmlAttrs: {
+        lang: 'en'
+      },
+      meta: [
+        {
+          name: 'description',
+          content: 'Discover handcrafted Sicilian pantry specialties from BESTPICKLE Farm, including artisan pestos, preserves, and traditional Italian delicacies.'
+        }
+      ],
+      style: [
+        { children: criticalCss }
+      ],
       link: [
         { rel: 'preload', href: '/fonts/ivymode.woff2', as: 'font', type: 'font/woff2', crossorigin: 'anonymous' },
         { rel: 'preload', href: '/fonts/ivystyle-regular.woff2', as: 'font', type: 'font/woff2', crossorigin: 'anonymous' },
         { rel: 'preload', href: '/fonts/ivystyle-bold.woff2', as: 'font', type: 'font/woff2', crossorigin: 'anonymous' },
-        { rel: 'stylesheet', href: '/css/main.css' }
+        { rel: 'preload', href: '/images/pear.webp', as: 'image', type: 'image/webp', fetchpriority: 'high' },
+        {
+          rel: 'stylesheet',
+          href: '/css/main.css',
+          media: 'print',
+          onload: "this.media='all'"
+        }
+      ],
+      noscript: [
+        { children: '<link rel="stylesheet" href="/css/main.css">' }
       ]
     }
   }

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import * as THREE from 'three'
+import type { MeshStandardMaterial, Vector2 } from 'three'
 import { useCursorLabel } from '~/composables/useCursorLabel'
 import {
     captureJarFlight,
@@ -131,7 +131,7 @@ watch(isAppReady, (ready) => {
 })
 
 interface JarMaterialItem {
-    material: THREE.MeshStandardMaterial
+    material: MeshStandardMaterial
     setOffset: (offset: number) => void
     dispose: () => void
 }
@@ -159,7 +159,8 @@ const CYL_CONFIG = {
 
 const ASPECT_RATIO = 630 / 1013
 
-function createJarRenderer(): JarRenderer {
+async function createJarRenderer(): Promise<JarRenderer> {
+    const THREE = await import('three')
     const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true })
     renderer.outputColorSpace = THREE.SRGBColorSpace
     const maxAnisotropy = renderer.capabilities.getMaxAnisotropy()
@@ -194,7 +195,7 @@ function createJarRenderer(): JarRenderer {
 
     const cylHeight = CYL_CONFIG.CYL_BOT - CYL_CONFIG.CYL_TOP
     const cylRadius = CYL_CONFIG.CYL_WIDTH * ASPECT_RATIO / 2
-    const points: THREE.Vector2[] = []
+    const points: Vector2[] = []
     const segments = 16
     for (let i = 0; i <= segments; i++) {
         points.push(new THREE.Vector2(cylRadius, (i / segments - 0.5) * cylHeight))
@@ -880,6 +881,7 @@ function onKeydown(e: KeyboardEvent) {
 // ── Wheel / scroll handler ────────────────────────────────────────────────────
 let wheelAccum = 0
 let wheelTimeout: ReturnType<typeof setTimeout> | undefined
+let jarIdleId: number | null = null
 
 function onWheel(e: WheelEvent) {
     e.preventDefault()
@@ -931,24 +933,38 @@ onMounted(() => {
         }, 1000)
     }
 
-    jarRenderer = createJarRenderer()
-    const firstCanvas = labelRefs.value[0]
-    const baseW = firstCanvas?.offsetWidth || 540
-    const baseH = firstCanvas?.offsetHeight || 869
-    jarRenderer.resize(baseW, baseH)
-    const { width: rw, height: rh } = jarRenderer.getDimensions()
+    const initializeJarRenderer = async () => {
+        jarRenderer = await createJarRenderer()
+        const firstCanvas = labelRefs.value[0]
+        const baseW = firstCanvas?.offsetWidth || 540
+        const baseH = firstCanvas?.offsetHeight || 869
+        jarRenderer.resize(baseW, baseH)
+        const { width: rw, height: rh } = jarRenderer.getDimensions()
 
-    products.forEach((product, index) => {
-        const canvas = labelRefs.value[index]
-        if (canvas) {
-            canvas.width = rw
-            canvas.height = rh
-        }
-        jarMaterials[index] = jarRenderer!.createMaterial(`/images/${product.label}`, () => {
-            labelReady[index] = 1
-            renderProductLabel(index, labelRotations[index])
+        products.forEach((product, index) => {
+            const canvas = labelRefs.value[index]
+            if (canvas) {
+                canvas.width = rw
+                canvas.height = rh
+            }
+            jarMaterials[index] = jarRenderer!.createMaterial(`/images/${product.label}`, () => {
+                labelReady[index] = 1
+                renderProductLabel(index, labelRotations[index])
+            })
         })
-    })
+    }
+
+    if ('requestIdleCallback' in window) {
+        jarIdleId = window.requestIdleCallback(() => {
+            jarIdleId = null
+            void initializeJarRenderer()
+        }, { timeout: 1500 })
+    } else {
+        jarIdleId = window.setTimeout(() => {
+            jarIdleId = null
+            void initializeJarRenderer()
+        }, 150)
+    }
 
     window.addEventListener('resize', onWindowResize)
 
@@ -982,6 +998,14 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+    if (jarIdleId !== null) {
+        if ('cancelIdleCallback' in window) {
+            window.cancelIdleCallback(jarIdleId)
+        } else {
+            window.clearTimeout(jarIdleId)
+        }
+        jarIdleId = null
+    }
     if (artworkRevealTimer !== null) {
         window.clearTimeout(artworkRevealTimer)
     }
@@ -1047,6 +1071,9 @@ onBeforeUnmount(() => {
                     width="995"
                     height="1600"
                     draggable="false"
+                    :loading="index === 0 ? 'eager' : 'lazy'"
+                    :fetchpriority="index === 0 ? 'high' : 'auto'"
+                    :decoding="index === 0 ? 'sync' : 'async'"
                     @load="renderProductLabel(index)"
                 />
                 <canvas

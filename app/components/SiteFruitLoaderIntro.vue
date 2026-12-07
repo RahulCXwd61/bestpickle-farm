@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted } from 'vue'
 import { LOADER_FRUITS } from '~/utils/loaderFruits'
-import { createFruitPhysicsStage, scopeSvgIds } from '~/utils/fruitPhysics'
+import { scopeSvgIds } from '~/utils/scopeSvgIds'
 
 const props = withDefaults(
     defineProps<{
@@ -73,6 +73,9 @@ let coveredTimer = 0
 let readyTimer = 0
 let fallbackTimer = 0
 let startTimer = 0
+let physicsIdleId: number | null = null
+let physicsIdleTimeout = false
+let isUnmounted = false
 let hasClosed = false
 let hasSettled = false
 
@@ -86,8 +89,29 @@ function cleanup() {
     window.clearTimeout(readyTimer)
     window.clearTimeout(fallbackTimer)
     window.clearTimeout(startTimer)
+    if (physicsIdleId !== null) {
+        if (physicsIdleTimeout) window.clearTimeout(physicsIdleId)
+        else window.cancelIdleCallback(physicsIdleId)
+        physicsIdleId = null
+    }
     physicsStage?.destroy()
     physicsStage = null
+}
+
+async function initializePhysics() {
+    try {
+        const { createFruitPhysicsStage } = await import('~/utils/fruitPhysics')
+        if (isUnmounted || hasClosed || !stageRef.value) return
+        physicsStage = createFruitPhysicsStage(stageRef.value, {
+            gravity: props.gravity,
+            settledRatio: SETTLED_RATIO,
+            onSettled,
+        })
+        if (!physicsStage) onSettled()
+    } catch (error) {
+        console.error('Failed to initialize fruit loader physics', error)
+        onSettled()
+    }
 }
 
 function triggerClose() {
@@ -148,14 +172,18 @@ onMounted(() => {
     isProgressDone.value = false
     hasSettled = false
 
-    if (stageRef.value) {
-        physicsStage = createFruitPhysicsStage(stageRef.value, {
-            gravity: props.gravity,
-            settledRatio: SETTLED_RATIO,
-            onSettled,
-        })
-    }
-    if (!physicsStage) {
+    if (stageRef.value && 'requestIdleCallback' in window) {
+        physicsIdleId = window.requestIdleCallback(() => {
+            physicsIdleId = null
+            void initializePhysics()
+        }, { timeout: 500 })
+    } else if (stageRef.value) {
+        physicsIdleTimeout = true
+        physicsIdleId = window.setTimeout(() => {
+            physicsIdleId = null
+            void initializePhysics()
+        }, 100)
+    } else {
         onSettled()
     }
 
@@ -164,6 +192,7 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+    isUnmounted = true
     cleanup()
     document.documentElement.classList.remove('is-loading')
 })

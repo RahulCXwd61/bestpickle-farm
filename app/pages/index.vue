@@ -6,7 +6,7 @@ useHead({
 
 <template>
     <main>
-        <HeroSection />
+        <LazyHeroSection />
 
     </main>
 </template>

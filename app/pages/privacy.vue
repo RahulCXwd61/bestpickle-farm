@@ -55,7 +55,7 @@ function saveCookiePreferences() {
                 </p>
                 <p>
                     For any questions or requests regarding your personal data, please contact us at:
-                    <a href="mailto:info@dumy.it">info@dumy.it</a>.
+                    <a href="#">info@dumy.it</a>.
                 </p>
                 <p>
                     A Data Protection Officer (DPO) has not been appointed, as it is not required under applicable law.
