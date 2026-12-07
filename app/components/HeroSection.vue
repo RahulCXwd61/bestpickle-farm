@@ -1037,8 +1037,8 @@ onBeforeUnmount(() => {
         @pointerleave="onPointerLeave"
     >
         <div class="banner-artwork" :class="{ 'is-visible': isArtworkVisible }" aria-hidden="true">
-            <img ref="artworkShapeElement" class="banner-artwork__shape" src="/images/back-slider-home.webp" alt="" fetchpriority="high" />
-            <img ref="artworkBadgeElement" class="banner-artwork__badge" src="/images/circle-text-en.webp" alt="" fetchpriority="high" />
+            <img ref="artworkShapeElement" class="banner-artwork__shape" src="/images/back-slider-home.webp" alt="" fetchpriority="high" width="995" height="1600" />
+            <img ref="artworkBadgeElement" class="banner-artwork__badge" src="/images/circle-text-en.webp" alt="" fetchpriority="high" width="995" height="1600" />
         </div>
 
         <div

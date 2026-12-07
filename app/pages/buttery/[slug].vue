@@ -3,7 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import Lenis from 'lenis'
 import 'lenis/dist/lenis.css'
-import * as THREE from 'three'
+import type { Vector2 } from 'three'
 import { useCursorLabel } from '~/composables/useCursorLabel'
 import { measureJarRect, useJarFlight } from '~/composables/usePageTransition'
 import { getFruitMotifMarkup, type FruitMotifKey } from '~/utils/fruitMotifs'
@@ -286,7 +286,8 @@ interface ProductJarInstance {
 
 function createProductJar(
     container: HTMLElement,
-    options: { labelUrl: string; onReady?: () => void }
+    options: { labelUrl: string; onReady?: () => void },
+    THREE: typeof import('three')
 ): ProductJarInstance | null {
     const canvas = container.querySelector<HTMLCanvasElement>('[data-jar-canvas]')
     const ctx = canvas?.getContext('2d')
@@ -328,7 +329,7 @@ function createProductJar(
 
     const Y = a.CYL_BOT - a.CYL_TOP
     const B = (a.CYL_WIDTH * L) / 2
-    const points: THREE.Vector2[] = []
+    const points: Vector2[] = []
     const C = 16
     for (let e = 0; e <= C; e += 1) {
         points.push(new THREE.Vector2(B, (e / C - 0.5) * Y))
@@ -451,6 +452,7 @@ uniform float uOffset;`
 }
 
 let jarInstance: ProductJarInstance | null = null
+let jarInitGeneration = 0
 let lenis: Lenis | null = null
 let removeLenisScrollListener: (() => void) | null = null
 let currentScrollProgress = 0
@@ -506,14 +508,24 @@ function markHeroJarReady() {
     }
 }
 
-function initJar() {
+async function initJar() {
+    const generation = ++jarInitGeneration
     jarInstance?.destroy()
     jarInstance = null
-    if (jarContainerRef.value && product.value.labelImage) {
-        jarInstance = createProductJar(jarContainerRef.value, {
-            labelUrl: product.value.labelImage,
-            onReady: markHeroJarReady,
-        })
+
+    const container = jarContainerRef.value
+    const labelUrl = product.value.labelImage
+    if (container && labelUrl) {
+        try {
+            const THREE = await import('three')
+            if (generation !== jarInitGeneration || container !== jarContainerRef.value) return
+            jarInstance = createProductJar(container, {
+                labelUrl,
+                onReady: markHeroJarReady,
+            }, THREE)
+        } catch (error) {
+            console.error('Failed to initialize product detail jar renderer', error)
+        }
         handleScroll()
     }
     if (!jarInstance) {
@@ -797,6 +809,7 @@ watch(cleanSlug, () => {
 })
 
 onBeforeUnmount(() => {
+    jarInitGeneration += 1
     removeLenisScrollListener?.()
     removeLenisScrollListener = null
     lenis?.destroy()

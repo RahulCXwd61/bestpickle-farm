@@ -1177,6 +1177,7 @@ nav .normal-letter {
     transform: scale(0.96);
     transform-origin: center bottom;
     width: 100%;
+    height: auto;
 }
 
 .banner-artwork__badge {
@@ -1185,6 +1186,7 @@ nav .normal-letter {
     top: 20%;
     transform: translateX(-52%);
     width: 80%;
+    height: auto;
 }
 
 .banner-track {

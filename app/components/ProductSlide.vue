@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
-import { createFruitPhysics, type FruitPhysicsInstance } from '~/utils/fruitPhysics'
+import type { FruitPhysicsInstance } from '~/utils/fruitPhysics'
 import { uniqueSvgMarkup } from '~/utils/uniqueSvgMarkup'
 import { useCursorLabel } from '~/composables/useCursorLabel'
 
@@ -81,12 +81,23 @@ async function onMouseEnter() {
     if (request !== hoverRequest || !isActive.value || !stageRef.value) return
 
     physics?.destroy()
-    physics = createFruitPhysics(stageRef.value, {
-        gravity: 3.5,
-        interactive: false,
-        seed: getSeed(props.item.id),
-        uniformShape: true,
-    })
+    physics = null
+    try {
+        const { createFruitPhysics } = await import('~/utils/fruitPhysics')
+        if (request !== hoverRequest || !isActive.value || props.dragging || !stageRef.value) return
+        physics = createFruitPhysics(stageRef.value, {
+            gravity: 3.5,
+            interactive: false,
+            seed: getSeed(props.item.id),
+            uniformShape: true,
+        })
+    } catch (error) {
+        console.error('Failed to initialize product fruit interaction', error)
+        if (request === hoverRequest) {
+            showFruits.value = false
+            resetFruitTransforms()
+        }
+    }
 }
 
 function onMouseLeave() {
