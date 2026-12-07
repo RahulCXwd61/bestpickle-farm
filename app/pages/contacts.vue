@@ -1,0 +1,154 @@
+<script setup lang="ts">
+import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { getFruitMotifMarkup, type FruitMotifKey } from '~/utils/fruitMotifs'
+import { createFruitPhysics, type FruitPhysicsInstance } from '~/utils/fruitPhysics'
+import { uniqueSvgMarkup } from '~/utils/uniqueSvgMarkup'
+import { useCursorLabel } from '~/composables/useCursorLabel'
+
+useHead({
+    title: 'Contact | BESTPICKLE FARM',
+})
+
+const FRUIT_BASE = 300
+const FRUIT_FIT = 0.85
+
+interface ContactFruit {
+    id: string
+    motif: FruitMotifKey
+    width: number
+    height: number
+    modifier?: number
+}
+
+const contactFruits: ContactFruit[] = [
+    { id: 'orange', motif: 'orange', width: 295, height: 354 },
+    { id: 'strawberry', motif: 'strawberry', width: 204, height: 286 },
+    { id: 'pistachio', motif: 'pistachio', width: 193, height: 266 },
+    { id: 'pear', motif: 'pear', width: 292, height: 466 },
+    { id: 'tomato', motif: 'tomato', width: 331, height: 317 },
+    { id: 'onion', motif: 'onion', width: 281, height: 313 },
+    { id: 'eggplant', motif: 'eggplant', width: 495, height: 692, modifier: 0.88 },
+    { id: 'mulberry', motif: 'mulberry', width: 193, height: 291 },
+    { id: 'almond', motif: 'almond', width: 178, height: 283 },
+    { id: 'orange-2', motif: 'orange', width: 279, height: 327, modifier: 0.95 },
+    { id: 'strawberry-2', motif: 'strawberry', width: 204, height: 286 },
+    { id: 'pear-2', motif: 'pear', width: 292, height: 466, modifier: 0.9 },
+    { id: 'tomato-2', motif: 'tomato', width: 279, height: 277 },
+    { id: 'pistachio-2', motif: 'pistachio', width: 193, height: 266, modifier: 0.95 },
+    { id: 'onion-2', motif: 'onion', width: 281, height: 313, modifier: 0.82 },
+]
+
+function fruitScale(fruit: ContactFruit) {
+    return (fruit.width / FRUIT_BASE) * FRUIT_FIT * (fruit.modifier ?? 1)
+}
+
+function fruitMarkup(fruit: ContactFruit) {
+    return uniqueSvgMarkup(getFruitMotifMarkup(fruit.motif), `contatti-${fruit.id}`)
+}
+
+const { show: showCursorLabel, hide: hideCursorLabel } = useCursorLabel()
+const stageRef = ref<HTMLElement | null>(null)
+let physics: FruitPhysicsInstance | null = null
+
+function canHover() {
+    return window.matchMedia('(hover: hover) and (pointer: fine)').matches
+}
+
+function onStageOver(event: MouseEvent) {
+    if (!canHover()) return
+    const target = event.target as Element | null
+    if (target?.closest('[data-fruit]')) showCursorLabel('Click')
+    else hideCursorLabel()
+}
+
+function onStageLeave() {
+    hideCursorLabel()
+}
+
+onMounted(() => {
+    if (!stageRef.value) return
+    physics = createFruitPhysics(stageRef.value, {
+        gravity: 3.35,
+        interactive: false,
+        clickBlastRadius: 420,
+    })
+})
+
+onBeforeUnmount(() => {
+    physics?.destroy()
+    physics = null
+    hideCursorLabel()
+})
+</script>
+
+<template>
+    <main class="contact-page">
+        <section class="contact" aria-labelledby="contact-title">
+            <div
+                ref="stageRef"
+                class="contact__stage"
+                data-fruit-loader-ready="false"
+                aria-hidden="true"
+                @mouseover="onStageOver"
+                @mouseleave="onStageLeave"
+            >
+                <div
+                    v-for="fruit in contactFruits"
+                    :key="fruit.id"
+                    class="contact__fruit"
+                    data-fruit
+                    :style="{
+                        width: `calc(var(--fruit-base) * ${fruitScale(fruit)})`,
+                        aspectRatio: `${fruit.width} / ${fruit.height}`,
+                    }"
+                    v-html="fruitMarkup(fruit)"
+                ></div>
+            </div>
+
+            <a href="/privacy" class="banner-button">Privacy & Cookies</a>
+            <div class="contact__content">
+                <h1 id="contact-title" class="contact__title" data-animate="fade-up">Contact</h1>
+                <h2 class="contact__subtitle" data-animate="fade-up" data-animate-delay="100">BestPickle begins in the soil and comes alive through connection.</h2>
+
+                <div class="contact__blocks">
+                    <div class="contact__block" data-animate="fade-up">
+                        <p class="contact__label">Operational address</p>
+                        <div class="contact__address">
+                            <p>Contrada Bellanova, sn</p>
+                            <p>96014 - Florida</p>
+                        </div>
+                    </div>
+
+                    <div class="contact__block" data-animate="fade-up" data-animate-delay="100">
+                        <p class="contact__label">Registered address</p>
+                        <div class="contact__address">
+                            <p>Contrada Bellanova, sn</p>
+                            <p>96014 - Florida</p>
+                        </div>
+                    </div>
+
+                    <div class="contact__block" data-animate="fade-up" data-animate-delay="200">
+                        <p class="contact__label">Follow us</p>
+                        <a
+                            class="contact__link"
+                            href="https://www.instagram.com/"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                        >@instagram</a>
+                        <a
+                            class="contact__link"
+                            href="https://www.facebook.com/"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                        >@facebook</a>
+                    </div>
+                </div>
+
+                <div class="contact__mail" data-animate="fade-up" data-animate-delay="150">
+                    <p>Have a question or want to learn more about our harvests? Send us a note—we’d love to share more about BESTPICKLE FARM.</p>
+                    <a href="#">info@dumy.it</a>
+                </div>
+            </div>
+        </section>
+    </main>
+</template>
