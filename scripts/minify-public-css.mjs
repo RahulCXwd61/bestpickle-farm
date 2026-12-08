@@ -1,9 +1,24 @@
+import { existsSync } from 'node:fs'
 import { readFile, writeFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { transform } from 'lightningcss'
 import { PurgeCSS } from 'purgecss'
 
-const outputDirectory = new URL('../.output/public/css/', import.meta.url)
+// Nitro's public output directory depends on the deploy preset:
+// the Netlify preset writes to `dist/`, the default node preset to `.output/public/`.
+const candidateDirectories = [
+    '../dist/css/',
+    '../.output/public/css/',
+].map(path => new URL(path, import.meta.url))
+
+const outputDirectory = candidateDirectories.find(directory => existsSync(new URL('main.css', directory)))
+
+if (!outputDirectory) {
+    throw new Error(
+        `Could not find built css/main.css in any of:\n${candidateDirectories.map(directory => fileURLToPath(directory)).join('\n')}`,
+    )
+}
+
 const stylesheetPath = new URL('main.css', outputDirectory)
 const homeStylesheetPath = new URL('home.css', outputDirectory)
 const source = await readFile(stylesheetPath)
