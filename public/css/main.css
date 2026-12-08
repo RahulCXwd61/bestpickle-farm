@@ -1155,6 +1155,7 @@ nav .normal-letter {
 }
 
 .banner-artwork {
+    aspect-ratio: 1407 / 601;
     inset: auto 50% 0;
     opacity: 0;
     pointer-events: none;
@@ -1173,11 +1174,12 @@ nav .normal-letter {
 }
 
 .banner-artwork__shape {
+    aspect-ratio: 1407 / 601;
     display: block;
+    height: 100%;
     transform: scale(0.96);
     transform-origin: center bottom;
     width: 100%;
-    height: auto;
 }
 
 .banner-artwork__badge {
