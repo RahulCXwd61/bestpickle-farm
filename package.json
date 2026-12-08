@@ -4,8 +4,10 @@
   "private": true,
   "scripts": {
     "build": "nuxt build",
+    "postbuild": "node scripts/minify-public-css.mjs",
     "dev": "nuxt dev",
     "generate": "nuxt generate",
+    "postgenerate": "node scripts/minify-public-css.mjs",
     "preview": "nuxt preview",
     "postinstall": "nuxt prepare"
   },
@@ -22,6 +24,8 @@
     "vue-router": "^5.4.0"
   },
   "devDependencies": {
-    "@types/matter-js": "^0.20.2"
+    "@types/matter-js": "^0.20.2",
+    "lightningcss": "^1.33.0",
+    "purgecss": "^7.0.2"
   }
 }

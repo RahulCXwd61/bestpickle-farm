@@ -38,12 +38,6 @@ export default defineNuxtConfig({
           type: 'image/webp',
           fetchpriority: 'high'
         },
-        {
-          rel: 'stylesheet',
-          href: '/css/main.css',
-          media: 'print',
-          onload: "this.media='all'"
-        }
       ],
       noscript: [
         { children: '<link rel="stylesheet" href="/css/main.css">' }

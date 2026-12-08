@@ -8,6 +8,14 @@ const introReady = useSiteIntroReady()
 const isAppReady = useIsAppReady()
 const isPageContentHidden = usePageTransitionContentHidden()
 const isHeaderReady = computed(() => introClosing.value || introCovered.value || introReady.value || isAppReady.value)
+
+useHead(() => ({
+    link: [{
+        key: 'route-stylesheet',
+        rel: 'stylesheet',
+        href: !import.meta.dev && route.path === '/' ? '/css/home.css' : '/css/main.css',
+    }],
+}))
 </script>
 
 <template>
