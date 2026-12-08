@@ -3,7 +3,7 @@ import { computed, onUnmounted, ref, watch } from 'vue'
 import type { ProductJarInstance } from '~/utils/productJar'
 import type { JarFlightRect, JarFlightState } from '~/composables/usePageTransition'
 
-const FLIGHT_DURATION_MS = 2000
+const FLIGHT_DURATION_MS = 2000 
 const MAX_DT_MS = 32
 const LAND_REMOVE_DELAY_MS = 180
 const LIFT_LAND_RATIO = 0.5
