@@ -31,8 +31,8 @@ export default defineNuxtConfig({
         { rel: 'preload', href: '/fonts/ivystyle-bold.woff2', as: 'font', type: 'font/woff2', crossorigin: 'anonymous' },
         {
           rel: 'preload',
-          href: '/images/orange-480.webp',
-          imagesrcset: '/images/orange-480.webp 480w, /images/orange.webp 995w',
+          href: '/images/onions-320.webp',
+          imagesrcset: '/images/onions-320.webp 320w, /images/onions-480.webp 480w, /images/onions.webp 995w',
           imagesizes: '20vw',
           as: 'image',
           type: 'image/webp',

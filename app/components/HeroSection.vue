@@ -84,7 +84,7 @@ const products = [
 
 // ── DOM refs ──────────────────────────────────────────────────────────────────
 const sliderElement = ref<HTMLElement | null>(null)
-const isProductSliderVisible = ref(true)
+const isProductSliderVisible = ref(false)
 const isArtworkVisible = ref(false)
 const artworkShapeElement = ref<HTMLImageElement | null>(null)
 const artworkBadgeElement = ref<HTMLImageElement | null>(null)
@@ -223,7 +223,7 @@ function renderProductLabel(index: number, rotation = 0) {
 // ── Constants ─────────────────────────────────────────────────────────────────
 const N = products.length
 const INITIAL_CAROUSEL_OFFSET = 2
-const INITIAL_LCP_PRODUCT_INDEX = 7
+const INITIAL_LCP_PRODUCT_INDEX = 2
 const BADGE_ROTATION_DEGREES_PER_SLIDE = 10
 const FOURTH_PRODUCT_INDEX = 4
 const LABEL_SPIN_DURATION = 2000
@@ -1047,6 +1047,9 @@ onMounted(() => {
 
     // Snap initial carousel layout synchronously in a single pass with 0 continuous rAF overhead
     stepFrame(performance.now(), true)
+    if (!isReturningHome) {
+        isProductSliderVisible.value = true
+    }
 
     if (canShowNow || isAppReady.value) {
         void activateLabels()
@@ -1088,8 +1091,8 @@ onBeforeUnmount(() => {
         @pointerleave="onPointerLeave"
     >
         <div class="banner-artwork" :class="{ 'is-visible': isArtworkVisible }" aria-hidden="true">
-            <img ref="artworkShapeElement" class="banner-artwork__shape" src="/images/back-slider-home.webp" alt="" fetchpriority="high" width="1407" height="601" />
-            <img ref="artworkBadgeElement" class="banner-artwork__badge" src="/images/circle-text-en.webp" alt="" fetchpriority="high" width="885" height="884" />
+            <img ref="artworkShapeElement" class="banner-artwork__shape" src="/images/back-slider-home.webp" alt="" fetchpriority="low" width="1407" height="601" />
+            <img ref="artworkBadgeElement" class="banner-artwork__badge" src="/images/circle-text-en.webp" alt="" fetchpriority="low" width="885" height="884" />
         </div>
 
         <div
@@ -1118,7 +1121,7 @@ onBeforeUnmount(() => {
             >
                 <img
                     :src="`/images/${product.image}`"
-                    :srcset="`/images/${product.image.replace(/\.webp$/, '-480.webp')} 480w, /images/${product.image} 995w`"
+                    :srcset="`/images/${product.image.replace(/\.webp$/, '-320.webp')} 320w, /images/${product.image.replace(/\.webp$/, '-480.webp')} 480w, /images/${product.image} 995w`"
                     sizes="(min-width: 1025px) 20vw, (min-width: 481px) 31vw, 30vw"
                     :alt="product.name"
                     width="995"

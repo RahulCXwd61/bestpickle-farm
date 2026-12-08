@@ -349,12 +349,13 @@ onUnmounted(() => {
     background: color-mix(in srgb, var(--color-white) 65%, transparent);
     bottom: 0;
     height: 1px;
-    left: -100vw;
+    left: 0;
     opacity: 0;
     position: absolute;
     right: 0;
+    transform: translateX(-100vw);
     width: 100vw;
-    will-change: left, opacity;
+    will-change: transform, opacity;
 }
 
 .fruit-loader.is-closing .fruit-loader__sweep-panel {
@@ -382,8 +383,8 @@ onUnmounted(() => {
 @keyframes fruit-loader-line-sweep {
     0% {
         animation-timing-function: var(--ease-don-power);
-        left: -100vw;
         opacity: 0;
+        transform: translateX(-100vw);
     }
     12% {
         animation-timing-function: var(--ease-don-power);
@@ -391,12 +392,12 @@ onUnmounted(() => {
     }
     50% {
         animation-timing-function: linear;
-        left: 0;
         opacity: 1;
+        transform: translateX(0);
     }
     to {
-        left: 0;
         opacity: 0;
+        transform: translateX(0);
     }
 }
 
