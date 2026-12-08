@@ -171,3 +171,75 @@ a {
 #nl-badge-frame{
     display: none !important;
 }
+
+@font-face {
+    font-family: "ivymode";
+    src: url("/fonts/ivymode.woff2") format("woff2"),
+        url("/fonts/ivymode.woff") format("woff");
+    font-display: swap;
+    font-style: normal;
+    font-weight: 400;
+}
+
+:root {
+    --text-display: clamp(4rem, calc(2.9rem + 11vw), 999999px);
+}
+
+.fruit-loader {
+    inset: 0;
+    overflow: hidden;
+    position: fixed;
+    z-index: 10000;
+}
+
+.fruit-loader__content {
+    background: var(--color-white);
+    inset: 0;
+    position: absolute;
+    z-index: 1;
+}
+
+.fruit-loader__mark {
+    animation: fruit-loader-mark-in 0.22s ease-out 0.3s forwards;
+    color: var(--color-orange);
+    display: grid;
+    font-family: var(--font-serif);
+    font-size: var(--text-display);
+    inset: 0;
+    opacity: 0;
+    place-items: center;
+    pointer-events: none;
+    position: absolute;
+    -webkit-user-select: none;
+    -moz-user-select: none;
+    user-select: none;
+    white-space: nowrap;
+}
+
+@keyframes fruit-loader-mark-in {
+    to {
+        opacity: 1;
+    }
+}
+
+@media (max-width: 1024px) {
+    :root {
+        --text-display: clamp(2.5rem, calc(1rem + 9vw), 999999px);
+    }
+
+    .fruit-loader__mark {
+        font-size: calc(var(--text-display) * 1.8);
+    }
+}
+
+@media (max-width: 480px) {
+    :root {
+        --text-display: clamp(2.5rem, calc(1rem + 8vw), 999999px);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .fruit-loader__mark {
+        animation-duration: 1ms;
+    }
+}
