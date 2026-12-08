@@ -54,6 +54,24 @@ a {
     z-index: 900;
 }
 
+.navbar-main {
+    align-items: stretch;
+    background: var(--primary);
+    display: flex;
+    height: 100vh;
+    inset: 0;
+    min-height: 100vh;
+    overflow: hidden;
+    position: fixed;
+    transform: translate3d(0, -100%, 0);
+    transform-origin: center top;
+    transition:
+        transform .9s cubic-bezier(.645, .045, .355, 1),
+        visibility 0s linear .9s;
+    visibility: hidden;
+    z-index: 20;
+}
+
 .banner-slider {
     background: #fdf3eb;
     color: #762530;
@@ -148,4 +166,8 @@ a {
     .banner-product {
         height: min(21svh, 48vw);
     }
+}
+
+#nl-badge-frame{
+    display: none !important;
 }

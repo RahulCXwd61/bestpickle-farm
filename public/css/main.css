@@ -199,9 +199,6 @@ p {
     min-width: 0;
 }
 
-#nl-badge-frame{
-    display: none !important;
-}
 
 /* ── Rich text ───────────────────────────────────────────────────── */
 .rich-text>:first-child {
