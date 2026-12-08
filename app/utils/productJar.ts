@@ -1,4 +1,21 @@
-import * as THREE from 'three'
+import {
+    AmbientLight,
+    ClampToEdgeWrapping,
+    FrontSide,
+    LatheGeometry,
+    LinearFilter,
+    LinearMipmapLinearFilter,
+    Mesh,
+    MeshStandardMaterial,
+    OrthographicCamera,
+    RepeatWrapping,
+    Scene,
+    SpotLight,
+    SRGBColorSpace,
+    TextureLoader,
+    Vector2,
+    WebGLRenderer,
+} from 'three'
 
 export interface ProductJarInstance {
     setSpin: (progress: number) => void
@@ -27,17 +44,17 @@ export function createProductJar(
     }
 
     const initialOffset = FRONT_ROT / 360
-    const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true })
-    renderer.outputColorSpace = THREE.SRGBColorSpace
+    const renderer = new WebGLRenderer({ alpha: true, antialias: true })
+    renderer.outputColorSpace = SRGBColorSpace
 
-    const scene = new THREE.Scene()
-    const camera = new THREE.OrthographicCamera(-L / 2, L / 2, 0.5, -0.5, 0.01, 10)
+    const scene = new Scene()
+    const camera = new OrthographicCamera(-L / 2, L / 2, 0.5, -0.5, 0.01, 10)
     camera.position.z = 5
 
-    const ambientLight = new THREE.AmbientLight(0xffffff, cfg.LIGHT_AMB)
+    const ambientLight = new AmbientLight(0xffffff, cfg.LIGHT_AMB)
     scene.add(ambientLight)
 
-    const spotLight = new THREE.SpotLight(0xffffff, cfg.LIGHT_INT * 5)
+    const spotLight = new SpotLight(0xffffff, cfg.LIGHT_INT * 5)
     spotLight.distance = 6
     spotLight.angle = Math.PI / 4
     spotLight.penumbra = 0.7
@@ -49,12 +66,12 @@ export function createProductJar(
 
     const cylHeight = cfg.CYL_BOT - cfg.CYL_TOP
     const cylRadius = (cfg.CYL_WIDTH * L) / 2
-    const points: THREE.Vector2[] = []
+    const points: Vector2[] = []
     const steps = 16
     for (let i = 0; i <= steps; i += 1) {
-        points.push(new THREE.Vector2(cylRadius, (i / steps - 0.5) * cylHeight))
+        points.push(new Vector2(cylRadius, (i / steps - 0.5) * cylHeight))
     }
-    const geometry = new THREE.LatheGeometry(points, 128)
+    const geometry = new LatheGeometry(points, 128)
 
     const uOffset = { value: initialOffset }
     const uGap = { value: cfg.GAP_LABEL }
@@ -62,7 +79,7 @@ export function createProductJar(
     let needsDraw = true
     let isReadyFired = false
 
-    const textureLoader = new THREE.TextureLoader()
+    const textureLoader = new TextureLoader()
     const texture = textureLoader.load(options.labelUrl, () => {
         needsDraw = true
         if (!isReadyFired) {
@@ -70,17 +87,17 @@ export function createProductJar(
             options.onReady?.()
         }
     })
-    texture.wrapS = THREE.RepeatWrapping
-    texture.wrapT = THREE.ClampToEdgeWrapping
-    texture.colorSpace = THREE.SRGBColorSpace
+    texture.wrapS = RepeatWrapping
+    texture.wrapT = ClampToEdgeWrapping
+    texture.colorSpace = SRGBColorSpace
     texture.generateMipmaps = true
-    texture.minFilter = THREE.LinearMipmapLinearFilter
-    texture.magFilter = THREE.LinearFilter
+    texture.minFilter = LinearMipmapLinearFilter
+    texture.magFilter = LinearFilter
     texture.anisotropy = renderer.capabilities.getMaxAnisotropy()
 
-    const material = new THREE.MeshStandardMaterial({
+    const material = new MeshStandardMaterial({
         map: texture,
-        side: THREE.FrontSide,
+        side: FrontSide,
         roughness: 0.72,
         metalness: 0,
     })
@@ -108,7 +125,7 @@ uniform float uOffset;`
         )
     }
 
-    const mesh = new THREE.Mesh(geometry, material)
+    const mesh = new Mesh(geometry, material)
     mesh.position.y = 0.5 - (cfg.CYL_TOP + cfg.CYL_BOT) / 2
     mesh.rotation.x = (cfg.CYL_CURV * Math.PI) / 180
     scene.add(mesh)

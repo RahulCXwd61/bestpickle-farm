@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import type { MeshStandardMaterial, Vector2 } from 'three'
+import type { JarMaterialItem, JarRenderer } from '~/utils/jarRenderer'
 import { useCursorLabel } from '~/composables/useCursorLabel'
 import {
     captureJarFlight,
@@ -143,180 +143,13 @@ watch(isAppReady, (ready) => {
     }
 })
 
-interface JarMaterialItem {
-    material: MeshStandardMaterial
-    setOffset: (offset: number) => void
-    dispose: () => void
-}
-
-interface JarRenderer {
-    createMaterial: (url: string, onLoad?: () => void) => JarMaterialItem
-    render: (item: JarMaterialItem, offset: number) => void
-    blit: (ctx: CanvasRenderingContext2D) => void
-    resize: (width: number, height: number) => void
-    getDimensions: () => { width: number; height: number }
-    dispose: () => void
-}
-
-const CYL_CONFIG = {
-    CYL_TOP: 0.27,
-    CYL_BOT: 0.87,
-    CYL_WIDTH: 0.885,
-    CYL_CURV: 3,
-    GAP_LABEL: 0.09,
-    FRONT_ROT: 182,
-    LIGHT_INT: 0.58,
-    LIGHT_AMB: 0.89,
-    LIGHT_X: -1,
-} as const
-
-const ASPECT_RATIO = 630 / 1013
-
-async function createJarRenderer(): Promise<JarRenderer> {
-    const THREE = await import('three')
-    const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true })
-    renderer.outputColorSpace = THREE.SRGBColorSpace
-    const maxAnisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy())
-    const textureLoader = new THREE.TextureLoader()
-
-    const scene = new THREE.Scene()
-    const camera = new THREE.OrthographicCamera(
-        -ASPECT_RATIO / 2,
-        ASPECT_RATIO / 2,
-        0.5,
-        -0.5,
-        0.01,
-        10
-    )
-    camera.position.z = 5
-
-    const ambientLight = new THREE.AmbientLight(0xffffff, CYL_CONFIG.LIGHT_AMB)
-    scene.add(ambientLight)
-
-    const spotLight = new THREE.SpotLight(0xffffff, CYL_CONFIG.LIGHT_INT * 5)
-    spotLight.distance = 6
-    spotLight.angle = Math.PI / 4
-    spotLight.penumbra = 0.7
-    spotLight.decay = 1.2
-    spotLight.position.set(CYL_CONFIG.LIGHT_X, 0.5, 0.6)
-    scene.add(spotLight, spotLight.target)
-    spotLight.target.position.x = 0
-    spotLight.target.updateMatrixWorld()
-
-    const mesh = new THREE.Mesh()
-    scene.add(mesh)
-
-    const cylHeight = CYL_CONFIG.CYL_BOT - CYL_CONFIG.CYL_TOP
-    const cylRadius = CYL_CONFIG.CYL_WIDTH * ASPECT_RATIO / 2
-    const points: Vector2[] = []
-    const segments = 4
-    for (let i = 0; i <= segments; i++) {
-        points.push(new THREE.Vector2(cylRadius, (i / segments - 0.5) * cylHeight))
-    }
-    mesh.geometry = new THREE.LatheGeometry(points, 72)
-    mesh.position.y = 0.5 - (CYL_CONFIG.CYL_TOP + CYL_CONFIG.CYL_BOT) / 2
-    mesh.rotation.x = CYL_CONFIG.CYL_CURV * Math.PI / 180
-
-    let renderWidth = 0
-    let renderHeight = 0
-
-    return {
-        createMaterial(url: string, onLoad?: () => void) {
-            const uGap = { value: CYL_CONFIG.GAP_LABEL }
-            const uOffset = { value: CYL_CONFIG.FRONT_ROT / 360 }
-
-            const texture = textureLoader.load(url, () => {
-                onLoad?.()
-            })
-            texture.wrapS = THREE.RepeatWrapping
-            texture.wrapT = THREE.ClampToEdgeWrapping
-            texture.colorSpace = THREE.SRGBColorSpace
-            texture.generateMipmaps = true
-            texture.minFilter = THREE.LinearMipmapLinearFilter
-            texture.magFilter = THREE.LinearFilter
-            texture.anisotropy = maxAnisotropy
-
-            const material = new THREE.MeshStandardMaterial({
-                map: texture,
-                side: THREE.FrontSide,
-                roughness: 0.72,
-                metalness: 0,
-            })
-
-            material.customProgramCacheKey = () => 'jar-label-v1'
-            material.onBeforeCompile = (shader) => {
-                shader.uniforms.uGap = uGap
-                shader.uniforms.uOffset = uOffset
-                shader.fragmentShader = shader.fragmentShader.replace(
-                    '#include <common>',
-                    `#include <common>
-uniform float uGap;
-uniform float uOffset;`
-                )
-                shader.fragmentShader = shader.fragmentShader.replace(
-                    '#include <map_fragment>',
-                    `
-                    #ifdef USE_MAP
-                      float _u = fract(vMapUv.x + uOffset);
-                      if (_u >= 1.0 - uGap) discard;
-                      float _r = _u / max(1.0 - uGap, 0.001);
-                      vec4 sampledDiffuseColor = texture2D(map, vec2(_r, vMapUv.y));
-                      diffuseColor *= sampledDiffuseColor;
-                    #endif
-                    `
-                )
-            }
-
-            return {
-                material,
-                setOffset(offset: number) {
-                    uOffset.value = offset
-                },
-                dispose() {
-                    material.dispose()
-                    texture.dispose()
-                },
-            }
-        },
-
-        render(item: JarMaterialItem, offset: number) {
-            item.setOffset(offset)
-            mesh.material = item.material
-            renderer.render(scene, camera)
-        },
-
-        blit(ctx: CanvasRenderingContext2D) {
-            ctx.clearRect(0, 0, renderWidth, renderHeight)
-            ctx.drawImage(renderer.domElement, 0, 0)
-        },
-
-        resize(width: number, height: number) {
-            const dpr = Math.min(typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1, 2)
-            const MAX_SCALE = 1.35
-            renderer.setPixelRatio(dpr)
-            renderer.setSize(width * MAX_SCALE, height * MAX_SCALE, false)
-            renderWidth = renderer.domElement.width
-            renderHeight = renderer.domElement.height
-        },
-
-        getDimensions() {
-            return { width: renderWidth, height: renderHeight }
-        },
-
-        dispose() {
-            mesh.geometry.dispose()
-            renderer.dispose()
-            renderer.forceContextLoss?.()
-        },
-    }
-}
-
 let jarRenderer: JarRenderer | null = null
 const jarMaterials: (JarMaterialItem | undefined)[] = []
 let labelsActivated = false
 let isUnmounted = false
 const labelLoadState = new Uint8Array(products.length) // 0=idle, 1=loading, 2=loaded
 const labelContexts: (CanvasRenderingContext2D | null)[] = new Array(products.length).fill(null)
+const LABEL_FRONT_ROTATION = 182
 
 function setItemRef(el: HTMLElement | null, i: number) {
     if (el) itemRefs.value[i] = el
@@ -347,6 +180,7 @@ async function activateLabels() {
     if (labelsActivated) return
     labelsActivated = true
 
+    const { createJarRenderer } = await import('~/utils/jarRenderer')
     const renderer = await createJarRenderer()
     if (isUnmounted) {
         renderer.dispose()
@@ -380,7 +214,7 @@ function renderProductLabel(index: number, rotation = 0) {
     if (!context) return
     labelContexts[index] = context
 
-    const offset = CYL_CONFIG.FRONT_ROT / 360 - rotation
+    const offset = LABEL_FRONT_ROTATION / 360 - rotation
     jarRenderer.render(jarMaterials[index]!, offset)
     jarRenderer.blit(context)
     renderedLabelRotations[index] = rotation
@@ -389,6 +223,7 @@ function renderProductLabel(index: number, rotation = 0) {
 // ── Constants ─────────────────────────────────────────────────────────────────
 const N = products.length
 const INITIAL_CAROUSEL_OFFSET = 2
+const INITIAL_LCP_PRODUCT_INDEX = 7
 const BADGE_ROTATION_DEGREES_PER_SLIDE = 10
 const FOURTH_PRODUCT_INDEX = 4
 const LABEL_SPIN_DURATION = 2000
@@ -1283,13 +1118,15 @@ onBeforeUnmount(() => {
             >
                 <img
                     :src="`/images/${product.image}`"
+                    :srcset="`/images/${product.image.replace(/\.webp$/, '-480.webp')} 480w, /images/${product.image} 995w`"
+                    sizes="(min-width: 1025px) 20vw, (min-width: 481px) 31vw, 30vw"
                     :alt="product.name"
                     width="995"
                     height="1600"
                     draggable="false"
-                    :loading="index === 0 ? 'eager' : 'lazy'"
-                    :fetchpriority="index === 0 ? 'high' : 'auto'"
-                    :decoding="index === 0 ? 'sync' : 'async'"
+                    :loading="index === INITIAL_LCP_PRODUCT_INDEX ? 'eager' : 'lazy'"
+                    :fetchpriority="index === INITIAL_LCP_PRODUCT_INDEX ? 'high' : 'auto'"
+                    :decoding="index === INITIAL_LCP_PRODUCT_INDEX ? 'sync' : 'async'"
                     @load="renderProductLabel(index)"
                 />
                 <canvas

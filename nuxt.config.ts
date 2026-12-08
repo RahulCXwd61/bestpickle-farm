@@ -29,7 +29,15 @@ export default defineNuxtConfig({
         { rel: 'preload', href: '/fonts/ivymode.woff2', as: 'font', type: 'font/woff2', crossorigin: 'anonymous' },
         { rel: 'preload', href: '/fonts/ivystyle-regular.woff2', as: 'font', type: 'font/woff2', crossorigin: 'anonymous' },
         { rel: 'preload', href: '/fonts/ivystyle-bold.woff2', as: 'font', type: 'font/woff2', crossorigin: 'anonymous' },
-        { rel: 'preload', href: '/images/pear.webp', as: 'image', type: 'image/webp', fetchpriority: 'high' },
+        {
+          rel: 'preload',
+          href: '/images/orange-480.webp',
+          imagesrcset: '/images/orange-480.webp 480w, /images/orange.webp 995w',
+          imagesizes: '20vw',
+          as: 'image',
+          type: 'image/webp',
+          fetchpriority: 'high'
+        },
         {
           rel: 'stylesheet',
           href: '/css/main.css',

@@ -3,7 +3,24 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import Lenis from 'lenis'
 import 'lenis/dist/lenis.css'
-import type { Vector2 } from 'three'
+import {
+    AmbientLight,
+    ClampToEdgeWrapping,
+    FrontSide,
+    LatheGeometry,
+    LinearFilter,
+    LinearMipmapLinearFilter,
+    Mesh,
+    MeshStandardMaterial,
+    OrthographicCamera,
+    RepeatWrapping,
+    Scene,
+    SpotLight,
+    SRGBColorSpace,
+    TextureLoader,
+    Vector2,
+    WebGLRenderer,
+} from 'three'
 import { useCursorLabel } from '~/composables/useCursorLabel'
 import { measureJarRect, useJarFlight } from '~/composables/usePageTransition'
 import { getFruitMotifMarkup, type FruitMotifKey } from '~/utils/fruitMotifs'
@@ -286,8 +303,7 @@ interface ProductJarInstance {
 
 function createProductJar(
     container: HTMLElement,
-    options: { labelUrl: string; onReady?: () => void },
-    THREE: typeof import('three')
+    options: { labelUrl: string; onReady?: () => void }
 ): ProductJarInstance | null {
     const canvas = container.querySelector<HTMLCanvasElement>('[data-jar-canvas]')
     const ctx = canvas?.getContext('2d')
@@ -307,17 +323,17 @@ function createProductJar(
     }
 
     const initialOffset = ae / 360
-    const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true })
-    renderer.outputColorSpace = THREE.SRGBColorSpace
+    const renderer = new WebGLRenderer({ alpha: true, antialias: true })
+    renderer.outputColorSpace = SRGBColorSpace
 
-    const scene = new THREE.Scene()
-    const camera = new THREE.OrthographicCamera(-L / 2, L / 2, 0.5, -0.5, 0.01, 10)
+    const scene = new Scene()
+    const camera = new OrthographicCamera(-L / 2, L / 2, 0.5, -0.5, 0.01, 10)
     camera.position.z = 5
 
-    const ambientLight = new THREE.AmbientLight(0xffffff, a.LIGHT_AMB)
+    const ambientLight = new AmbientLight(0xffffff, a.LIGHT_AMB)
     scene.add(ambientLight)
 
-    const spotLight = new THREE.SpotLight(0xffffff, a.LIGHT_INT * 5)
+    const spotLight = new SpotLight(0xffffff, a.LIGHT_INT * 5)
     spotLight.distance = 6
     spotLight.angle = Math.PI / 4
     spotLight.penumbra = 0.7
@@ -332,14 +348,14 @@ function createProductJar(
     const points: Vector2[] = []
     const C = 16
     for (let e = 0; e <= C; e += 1) {
-        points.push(new THREE.Vector2(B, (e / C - 0.5) * Y))
+        points.push(new Vector2(B, (e / C - 0.5) * Y))
     }
-    const geometry = new THREE.LatheGeometry(points, 128)
+    const geometry = new LatheGeometry(points, 128)
 
     const uOffset = { value: initialOffset }
     const uGap = { value: a.GAP_LABEL }
 
-    const textureLoader = new THREE.TextureLoader()
+    const textureLoader = new TextureLoader()
     let isReadyFired = false
 
     const texture = textureLoader.load(options.labelUrl, () => {
@@ -349,17 +365,17 @@ function createProductJar(
             options.onReady?.()
         }
     })
-    texture.wrapS = THREE.RepeatWrapping
-    texture.wrapT = THREE.ClampToEdgeWrapping
-    texture.colorSpace = THREE.SRGBColorSpace
+    texture.wrapS = RepeatWrapping
+    texture.wrapT = ClampToEdgeWrapping
+    texture.colorSpace = SRGBColorSpace
     texture.generateMipmaps = true
-    texture.minFilter = THREE.LinearMipmapLinearFilter
-    texture.magFilter = THREE.LinearFilter
+    texture.minFilter = LinearMipmapLinearFilter
+    texture.magFilter = LinearFilter
     texture.anisotropy = renderer.capabilities.getMaxAnisotropy()
 
-    const material = new THREE.MeshStandardMaterial({
+    const material = new MeshStandardMaterial({
         map: texture,
-        side: THREE.FrontSide,
+        side: FrontSide,
         roughness: 0.72,
         metalness: 0,
     })
@@ -387,7 +403,7 @@ uniform float uOffset;`
         )
     }
 
-    const mesh = new THREE.Mesh(geometry, material)
+    const mesh = new Mesh(geometry, material)
     mesh.position.y = 0.5 - (a.CYL_TOP + a.CYL_BOT) / 2
     mesh.rotation.x = (a.CYL_CURV * Math.PI) / 180
     scene.add(mesh)
@@ -517,12 +533,11 @@ async function initJar() {
     const labelUrl = product.value.labelImage
     if (container && labelUrl) {
         try {
-            const THREE = await import('three')
             if (generation !== jarInitGeneration || container !== jarContainerRef.value) return
             jarInstance = createProductJar(container, {
                 labelUrl,
                 onReady: markHeroJarReady,
-            }, THREE)
+            })
         } catch (error) {
             console.error('Failed to initialize product detail jar renderer', error)
         }
