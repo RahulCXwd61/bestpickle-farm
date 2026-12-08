@@ -223,7 +223,7 @@ function renderProductLabel(index: number, rotation = 0) {
 // ── Constants ─────────────────────────────────────────────────────────────────
 const N = products.length
 const INITIAL_CAROUSEL_OFFSET = 2
-const INITIAL_LCP_PRODUCT_INDEX = 2
+const INITIAL_LCP_PRODUCT_INDEX = 1
 const BADGE_ROTATION_DEGREES_PER_SLIDE = 10
 const FOURTH_PRODUCT_INDEX = 4
 const LABEL_SPIN_DURATION = 2000

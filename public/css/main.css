@@ -267,9 +267,15 @@ p {
 
 .header-main.header--light:not(.menu-is-open) .language-box a:hover,
 .header-main.header--light:not(.menu-is-open) .language-box a.active-lang {
-    background: var(--color-white);
+    background: transparent;
     border-color: var(--color-white);
     color: var(--color-border);
+}
+
+.header-main.header--light:not(.menu-is-open) .language-box a:hover::before,
+.header-main.header--light:not(.menu-is-open) .language-box a.active-lang::before {
+    background: var(--color-white);
+    border-color: var(--color-white);
 }
 
 .header-main.header--light:not(.menu-is-open) .toggle-normal-text {
@@ -311,20 +317,38 @@ p {
 }
 
 .header-main .language-box a {
+    --language-ring-size: 37px;
     color: var(--border-color);
     display: inline-flex;
     align-items: center;
     background: transparent;
-    border: 1px solid var(--border-color);
+    border: 0;
     border-radius: 50%;
     padding: 0;
     text-transform: uppercase;
     font-size: .875rem;
     font-weight: 600;
-    height: 37px;
+    height: 48px;
     justify-content: center;
     transition: border-color .3s, color .3s, background-color .3s;
-    width: 37px;
+    width: 48px;
+    position: relative;
+    isolation: isolate;
+}
+
+.header-main .language-box a::before {
+    content: '';
+    position: absolute;
+    width: var(--language-ring-size);
+    height: var(--language-ring-size);
+    border: 1px solid currentColor;
+    border-radius: 50%;
+    z-index: -1;
+    pointer-events: none;
+}
+
+.header-main .language-box a > span {
+    position: relative;
 }
 
 .header-main .language-box a:hover {
@@ -333,11 +357,20 @@ p {
 }
 
 .header-main .language-box a.active-lang {
-    background: var(--primary);
-    border-color: var(--primary);
+    background: transparent;
     color: var(--white);
     position: relative;
     z-index: 1;
+}
+
+.header-main .language-box a.active-lang::before {
+    background: var(--primary);
+    border-color: var(--primary);
+}
+
+.header-main .header-menu-btn {
+    min-height: 48px;
+    padding-block: 5.5px;
 }
 
 .header-main .logo-box svg {
@@ -649,16 +682,27 @@ header .toggle-normal-text {
 }
 
 .header-main.menu-is-open .language-box a:not(.active-lang):hover {
-    background: var(--border-color);
+    background: transparent;
     border-color: var(--border-color);
     color: var(--primary);
 }
 
+.header-main.menu-is-open .language-box a:not(.active-lang):hover::before {
+    background: var(--border-color);
+    border-color: var(--border-color);
+}
+
 .header-main.menu-is-open .language-box a.active-lang,
 .header-main.menu-is-open .language-box a.active-lang:hover {
-    background: var(--white);
+    background: transparent;
     border-color: var(--white);
     color: var(--border-color);
+}
+
+.header-main.menu-is-open .language-box a.active-lang::before,
+.header-main.menu-is-open .language-box a.active-lang:hover::before {
+    background: var(--white);
+    border-color: var(--white);
 }
 
 .header-main.menu-is-open .diamond-box .toggle-square,
@@ -1517,8 +1561,7 @@ nav .normal-letter {
     }
 
     .header-main .language-box a {
-        height: 38px;
-        width: 38px;
+        --language-ring-size: 38px;
         font-size: .9rem;
     }
 
@@ -1705,8 +1748,7 @@ nav .normal-letter {
         padding: 25px 15px
     }
     .header-main .language-box a {
-        height: 36px;
-        width: 36px;
+        --language-ring-size: 36px;
     }
     .header-main .diamond-main,
     .header-main.menu-is-open .diamond-main {

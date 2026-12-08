@@ -145,8 +145,8 @@ onUnmounted(() => {
     >
         <div class="d-flex">
             <div class="language-box">
-                <a href="javascript:;">IT</a>
-                <a href="javascript:;" class="active-lang">EN</a>
+                <a href="javascript:;"><span>IT</span></a>
+                <a href="javascript:;" class="active-lang"><span>EN</span></a>
             </div>
             <a href="/" class="logo-box">
                <svg viewBox="0 0 760 540" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="BESTPICKLE Farm logo">
