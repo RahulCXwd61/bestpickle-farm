@@ -4,6 +4,15 @@ useHead({
     link: [
         {
             rel: 'preload',
+            href: '/images/mennullata-320.webp',
+            imagesrcset: '/images/mennullata-320.webp 320w, /images/mennullata-480.webp 480w, /images/mennullata.webp 995w',
+            imagesizes: '20vw',
+            as: 'image',
+            type: 'image/webp',
+            fetchpriority: 'high',
+        },
+        {
+            rel: 'preload',
             href: '/images/oranges.avif',
             as: 'image',
             type: 'image/avif',

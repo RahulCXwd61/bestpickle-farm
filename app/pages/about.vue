@@ -10,9 +10,24 @@ import { getFruitMotifMarkup, type FruitMotifKey } from '~/utils/fruitMotifs'
 gsap.registerPlugin(ScrollTrigger)
 
 const { show: showCursorLabel, hide: hideCursorLabel } = useCursorLabel()
+const aboutHeroImage = '/images/aivGNKlQnVZVERR7_chisiamo_result.auto_format_2Ccompress_rect_0_2C0_2C1920_2C1440_w_2400.webp'
+const aboutHeroSrcSet = [640, 960, 1280, 1600]
+    .map(width => `${aboutHeroImage.replace(/\.webp$/, `-${width}.webp`)} ${width}w`)
+    .join(', ')
 
 useHead({
     title: 'About | BESTPICKLE FARM',
+    link: [
+        {
+            rel: 'preload',
+            href: aboutHeroImage.replace(/\.webp$/, '-640.webp'),
+            imagesrcset: aboutHeroSrcSet,
+            imagesizes: '100vw',
+            as: 'image',
+            type: 'image/webp',
+            fetchpriority: 'high',
+        },
+    ],
 })
 
 interface ButteryProduct {
@@ -512,7 +527,9 @@ function onPhotoKeydown(e: KeyboardEvent) {
                     <div class="buttery-hero__cover-media">
                         <img
                             class="buttery-hero__image"
-                            src="/images/aivGNKlQnVZVERR7_chisiamo_result.auto_format_2Ccompress_rect_0_2C0_2C1920_2C1440_w_2400.webp"
+                            :src="aboutHeroImage"
+                            :srcset="aboutHeroSrcSet"
+                            sizes="100vw"
                             alt="A Sicilian farm and food creation business"
                             fetchpriority="high"
                             decoding="async"

@@ -12,6 +12,17 @@ useHead({
             content: 'Discover BESTPICKLE FARM’s Sicilian jams, spreads, pestos and artisanal preserves.',
         },
     ],
+    link: [
+        {
+            rel: 'preload',
+            href: '/images/magnific_farmlifestyledigitalart232151551052_mEAHgoqhJQ-960.webp',
+            imagesrcset: '/images/magnific_farmlifestyledigitalart232151551052_mEAHgoqhJQ-960.webp 960w, /images/magnific_farmlifestyledigitalart232151551052_mEAHgoqhJQ.webp 2000w',
+            imagesizes: '100vw',
+            as: 'image',
+            type: 'image/webp',
+            fetchpriority: 'high',
+        },
+    ],
 })
 
 interface ButteryProduct {
@@ -308,13 +319,20 @@ onBeforeUnmount(() => {
                 </div>
                 <div ref="heroCoverRef" class="buttery-hero__cover">
                     <div class="buttery-hero__cover-media">
-                        <img
-                            class="buttery-hero__image"
-                            src="/images/magnific_farmlifestyledigitalart232151551052_mEAHgoqhJQ.jpg"
-                            alt="A Sicilian lunch featuring produce from BESTPICKLE FARM"
-                            fetchpriority="high"
-                            decoding="async"
-                        />
+                        <picture>
+                            <source
+                                type="image/webp"
+                                srcset="/images/magnific_farmlifestyledigitalart232151551052_mEAHgoqhJQ-960.webp 960w, /images/magnific_farmlifestyledigitalart232151551052_mEAHgoqhJQ.webp 2000w"
+                                sizes="100vw"
+                            />
+                            <img
+                                class="buttery-hero__image"
+                                src="/images/magnific_farmlifestyledigitalart232151551052_mEAHgoqhJQ.jpg"
+                                alt="A Sicilian lunch featuring produce from BESTPICKLE FARM"
+                                fetchpriority="high"
+                                decoding="async"
+                            />
+                        </picture>
                     </div>
                     <h2 ref="heroCoverTitleRef" class="buttery-hero__cover-title">Every Jar, a Taste of the Sicilian Harvest.</h2>
                 </div>

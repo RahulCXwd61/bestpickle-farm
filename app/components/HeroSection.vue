@@ -1088,9 +1088,8 @@ onMounted(() => {
         isProductSliderVisible.value = true
     }
 
-    if (isPageTransitionLifting.value) {
-        void activateLabels()
-    }
+    void activateLabels()
+
     for (let i = 0; i < N; i++) {
         if (visibleFlags[i]) {
             loadStaticProductLabel(i)

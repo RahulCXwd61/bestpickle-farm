@@ -6,9 +6,27 @@ import { useCursorLabel } from '~/composables/useCursorLabel'
 import { getFruitMotifMarkup, type FruitMotifKey } from '~/utils/fruitMotifs'
 
 const { show: showCursorLabel, hide: hideCursorLabel } = useCursorLabel()
+const creationHeroImage = '/images/aiwEEalQnVZVESdk_limoni_result.auto_format_2Ccompress_rect_0_2C0_2C1920_2C1440_w_2400.webp'
+const creationHeroSrcSet = `${creationHeroImage.replace(/\.webp$/, '-960.webp')} 960w, ${creationHeroImage} 2000w`
+const creationPhotoSizes = '(max-width: 480px) 111vw, (max-width: 1024px) 98vw, 81vw'
+
+function getCreationPhotoSrcSet(src: string) {
+    return `${src.replace(/\.webp$/, '-960.webp')} 960w, ${src} 2000w`
+}
 
 useHead({
     title: 'Creation | BESTPICKLE FARM',
+    link: [
+        {
+            rel: 'preload',
+            href: creationHeroImage.replace(/\.webp$/, '-960.webp'),
+            imagesrcset: creationHeroSrcSet,
+            imagesizes: '100vw',
+            as: 'image',
+            type: 'image/webp',
+            fetchpriority: 'high',
+        },
+    ],
 })
 
 interface ButteryProduct {
@@ -396,7 +414,9 @@ function onPhotoKeydown(e: KeyboardEvent) {
                     <div class="buttery-hero__cover-media">
                         <img
                             class="buttery-hero__image"
-                            src="/images/aiwEEalQnVZVESdk_limoni_result.auto_format_2Ccompress_rect_0_2C0_2C1920_2C1440_w_2400.webp"
+                            :src="creationHeroImage"
+                            :srcset="creationHeroSrcSet"
+                            sizes="100vw"
                             alt="A Sicilian lunch featuring produce from BESTPICKLE FARM"
                             fetchpriority="high"
                             decoding="async"
@@ -468,6 +488,8 @@ function onPhotoKeydown(e: KeyboardEvent) {
                 >
                     <img
                         :src="image.src"
+                        :srcset="getCreationPhotoSrcSet(image.src)"
+                        :sizes="creationPhotoSizes"
                         :alt="image.alt"
                         class="photo-slider__img"
                         draggable="false"
@@ -532,6 +554,8 @@ function onPhotoKeydown(e: KeyboardEvent) {
                 >
                     <img
                         :src="image.src"
+                        :srcset="getCreationPhotoSrcSet(image.src)"
+                        :sizes="creationPhotoSizes"
                         :alt="image.alt"
                         class="photo-slider__img"
                         draggable="false"

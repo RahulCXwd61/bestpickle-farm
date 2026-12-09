@@ -10,6 +10,9 @@ export default defineNuxtConfig({
     public: '../public'
   },
   modules: ['@nuxt/content'],
+  routeRules: {
+    '/creation': { prerender: true }
+  },
   compatibilityDate: '2025-07-15',
   sourcemap: {
     client: true,
@@ -45,15 +48,6 @@ export default defineNuxtConfig({
         { rel: 'preload', href: '/fonts/ivymode.woff2', as: 'font', type: 'font/woff2', crossorigin: 'anonymous' },
         { rel: 'preload', href: '/fonts/ivystyle-regular.woff2', as: 'font', type: 'font/woff2', crossorigin: 'anonymous' },
         { rel: 'preload', href: '/fonts/ivystyle-bold.woff2', as: 'font', type: 'font/woff2', crossorigin: 'anonymous' },
-        {
-          rel: 'preload',
-          href: '/images/mennullata-320.webp',
-          imagesrcset: '/images/mennullata-320.webp 320w, /images/mennullata-480.webp 480w, /images/mennullata.webp 995w',
-          imagesizes: '20vw',
-          as: 'image',
-          type: 'image/webp',
-          fetchpriority: 'high'
-        }
       ],
       noscript: [
         { children: '<link rel="stylesheet" href="/css/main.css">' }

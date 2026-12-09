@@ -7,8 +7,27 @@ import 'lenis/dist/lenis.css'
 
 gsap.registerPlugin(ScrollTrigger)
 
+const expertiseHeroImage = '/images/aiq0MqlQnVZVENrK_experience_result.auto_format_2Ccompress_rect_0_2C0_2C1920_2C1440_w_2400-1920.webp'
+const expertiseHeroSrcSet = `${expertiseHeroImage.replace(/-1920\.webp$/, '-960.webp')} 960w, ${expertiseHeroImage.replace(/-1920\.webp$/, '-1280.webp')} 1280w, ${expertiseHeroImage} 1920w`
+const expertiseCardSizes = '(max-width: 1100px) 100vw, 30vw'
+
+function getExpertiseCardSrcSet(src: string, originalWidth: number) {
+    return `${src.replace(/\.webp$/, '-960.webp')} 960w, ${src.replace(/\.webp$/, '-1280.webp')} 1280w, ${src} ${originalWidth}w`
+}
+
 useHead({
     title: 'Expertise | BESTPICKLE FARM',
+    link: [
+        {
+            rel: 'preload',
+            href: expertiseHeroImage.replace(/-1920\.webp$/, '-960.webp'),
+            imagesrcset: expertiseHeroSrcSet,
+            imagesizes: '100vw',
+            as: 'image',
+            type: 'image/webp',
+            fetchpriority: 'high',
+        },
+    ],
 })
 
 const heroRef = ref<HTMLElement | null>(null)
@@ -222,7 +241,9 @@ onBeforeUnmount(() => {
                     <div class="buttery-hero__cover-media">
                         <img
                             class="buttery-hero__image"
-                            src="/images/aiq0MqlQnVZVENrK_experience_result.auto_format_2Ccompress_rect_0_2C0_2C1920_2C1440_w_2400.webp"
+                            :src="expertiseHeroImage"
+                            :srcset="expertiseHeroSrcSet"
+                            sizes="100vw"
                             alt="An expertise of places and flavours in Sicily"
                             fetchpriority="high"
                             decoding="async"
@@ -263,7 +284,12 @@ onBeforeUnmount(() => {
                     <div class="expertise-cards__stack">
                         <article class="expertise-card expertise-card--stack">
                             <div class="expertise-card__media">
-                                <img src="/images/ripe-yellow-quince-grungy-grey-wall-side-view_176474-5059.webp" alt="Oranges ready to be picked from the tree" />
+                                <img
+                                    src="/images/ripe-yellow-quince-grungy-grey-wall-side-view_176474-5059-960.webp"
+                                    srcset="/images/ripe-yellow-quince-grungy-grey-wall-side-view_176474-5059-960.webp 960w, /images/ripe-yellow-quince-grungy-grey-wall-side-view_176474-5059-1280.webp 1280w, /images/ripe-yellow-quince-grungy-grey-wall-side-view_176474-5059.webp 1467w"
+                                    :sizes="expertiseCardSizes"
+                                    alt="Oranges ready to be picked from the tree"
+                                />
                             </div>
                             <div class="expertise-card__body">
                                 <p class="expertise-card__number">01.</p>
@@ -289,7 +315,12 @@ onBeforeUnmount(() => {
 
                         <article class="expertise-card expertise-card--stack">
                             <div class="expertise-card__media">
-                                <img src="/images/aiu8IalQnVZVEQ9V_vasetto_result.auto_format_2Ccompress_w_2400.webp" alt="Making citrus marmalade in a hands-on flavour workshop" />
+                                <img
+                                    src="/images/aiu8IalQnVZVEQ9V_vasetto_result.auto_format_2Ccompress_w_2400-960.webp"
+                                    srcset="/images/aiu8IalQnVZVEQ9V_vasetto_result.auto_format_2Ccompress_w_2400-960.webp 960w, /images/aiu8IalQnVZVEQ9V_vasetto_result.auto_format_2Ccompress_w_2400-1280.webp 1280w, /images/aiu8IalQnVZVEQ9V_vasetto_result.auto_format_2Ccompress_w_2400.webp 1333w"
+                                    :sizes="expertiseCardSizes"
+                                    alt="Making citrus marmalade in a hands-on flavour workshop"
+                                />
                             </div>
                             <div class="expertise-card__body">
                                 <p class="expertise-card__number">02.</p>
@@ -315,7 +346,12 @@ onBeforeUnmount(() => {
 
                         <article class="expertise-card expertise-card--stack">
                             <div class="expertise-card__media">
-                                <img src="/images/aiu8IqlQnVZVEQ9X_fiore_result.auto_format_2Ccompress_w_2400.webp" alt="An orange blossom in the citrus grove" />
+                                <img
+                                    src="/images/aiu8IqlQnVZVEQ9X_fiore_result.auto_format_2Ccompress_w_2400-960.webp"
+                                    srcset="/images/aiu8IqlQnVZVEQ9X_fiore_result.auto_format_2Ccompress_w_2400-960.webp 960w, /images/aiu8IqlQnVZVEQ9X_fiore_result.auto_format_2Ccompress_w_2400-1280.webp 1280w, /images/aiu8IqlQnVZVEQ9X_fiore_result.auto_format_2Ccompress_w_2400.webp 1500w"
+                                    :sizes="expertiseCardSizes"
+                                    alt="An orange blossom in the citrus grove"
+                                />
                             </div>
                             <div class="expertise-card__body">
                                 <p class="expertise-card__number">03.</p>

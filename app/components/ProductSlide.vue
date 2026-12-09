@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import type { FruitPhysicsInstance } from '~/utils/fruitPhysics'
 import { uniqueSvgMarkup } from '~/utils/uniqueSvgMarkup'
 import { useCursorLabel } from '~/composables/useCursorLabel'
@@ -165,32 +165,7 @@ function onSlideClick(e: MouseEvent) {
     }
 }
 
-let idleLoadId: number | null = null
-let idleLoadIsTimeout = false
-
-onMounted(() => {
-    if (canHoverInteract()) {
-        if ('requestIdleCallback' in window) {
-            idleLoadId = window.requestIdleCallback(() => {
-                idleLoadId = null
-                void loadFruitPhysics()
-            }, { timeout: 1200 })
-        } else {
-            idleLoadIsTimeout = true
-            idleLoadId = window.setTimeout(() => {
-                idleLoadId = null
-                void loadFruitPhysics()
-            }, 300)
-        }
-    }
-})
-
 onBeforeUnmount(() => {
-    if (idleLoadId !== null) {
-        if (idleLoadIsTimeout) window.clearTimeout(idleLoadId)
-        else window.cancelIdleCallback(idleLoadId)
-        idleLoadId = null
-    }
     destroyPhysics()
 })
 </script>

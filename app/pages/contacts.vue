@@ -1,9 +1,14 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { getFruitMotifMarkup, type FruitMotifKey } from '~/utils/fruitMotifs'
-import { createFruitPhysics, type FruitPhysicsInstance } from '~/utils/fruitPhysics'
+import type { FruitPhysicsInstance } from '~/utils/fruitPhysics'
 import { uniqueSvgMarkup } from '~/utils/uniqueSvgMarkup'
 import { useCursorLabel } from '~/composables/useCursorLabel'
+
+type IdleCallbackWindow = Window & {
+    requestIdleCallback?: (callback: () => void, options?: { timeout: number }) => number
+    cancelIdleCallback?: (handle: number) => void
+}
 
 useHead({
     title: 'Contact | BESTPICKLE FARM',
@@ -49,6 +54,8 @@ function fruitMarkup(fruit: ContactFruit) {
 const { show: showCursorLabel, hide: hideCursorLabel } = useCursorLabel()
 const stageRef = ref<HTMLElement | null>(null)
 let physics: FruitPhysicsInstance | null = null
+let idleCallbackHandle: number | null = null
+let fallbackTimeout: number | null = null
 
 function canHover() {
     return window.matchMedia('(hover: hover) and (pointer: fine)').matches
@@ -66,15 +73,41 @@ function onStageLeave() {
 }
 
 onMounted(() => {
-    if (!stageRef.value) return
-    physics = createFruitPhysics(stageRef.value, {
-        gravity: 3.35,
-        interactive: false,
-        clickBlastRadius: 420,
-    })
+    const stage = stageRef.value
+    if (!stage) return
+
+    const startPhysics = async () => {
+        try {
+            const { createFruitPhysics } = await import('~/utils/fruitPhysics')
+            if (stageRef.value !== stage) return
+            physics = createFruitPhysics(stage, {
+                gravity: 3.35,
+                interactive: false,
+                clickBlastRadius: 420,
+            })
+        } catch (error) {
+            console.error('Failed to initialize contact fruit physics', error)
+        }
+    }
+
+    const idleWindow = window as IdleCallbackWindow
+    if (idleWindow.requestIdleCallback) {
+        idleCallbackHandle = idleWindow.requestIdleCallback(() => {
+            void startPhysics()
+        }, { timeout: 1500 })
+    } else {
+        fallbackTimeout = window.setTimeout(() => {
+            void startPhysics()
+        }, 500)
+    }
 })
 
 onBeforeUnmount(() => {
+    const idleWindow = window as IdleCallbackWindow
+    if (idleCallbackHandle !== null) idleWindow.cancelIdleCallback?.(idleCallbackHandle)
+    if (fallbackTimeout !== null) window.clearTimeout(fallbackTimeout)
+    idleCallbackHandle = null
+    fallbackTimeout = null
     physics?.destroy()
     physics = null
     hideCursorLabel()

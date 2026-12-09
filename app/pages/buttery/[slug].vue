@@ -3,24 +3,6 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import Lenis from 'lenis'
 import 'lenis/dist/lenis.css'
-import {
-    AmbientLight,
-    ClampToEdgeWrapping,
-    FrontSide,
-    LatheGeometry,
-    LinearFilter,
-    LinearMipmapLinearFilter,
-    Mesh,
-    MeshStandardMaterial,
-    OrthographicCamera,
-    RepeatWrapping,
-    Scene,
-    SpotLight,
-    SRGBColorSpace,
-    TextureLoader,
-    Vector2,
-    WebGLRenderer,
-} from 'three'
 import { useCursorLabel } from '~/composables/useCursorLabel'
 import { measureJarRect, useJarFlight } from '~/composables/usePageTransition'
 import { getFruitMotifMarkup, type FruitMotifKey } from '~/utils/fruitMotifs'
@@ -275,10 +257,27 @@ const cleanSlug = computed(() => {
 })
 
 const product = computed(() => allProducts[cleanSlug.value] || allProducts.caponata)
-
-useHead({
-    title: computed(() => `${product.value.title} | BESTPICKLE FARM`),
+const productJarSrcSet = computed(() => {
+    const src = product.value.jarImage
+    const base = src.replace(/\.webp$/, '')
+    return `${base}-320.webp 320w, ${base}-480.webp 480w, ${src} 995w`
 })
+const productJarSizes = '(max-width: 480px) 260px, (max-width: 1024px) 280px, (max-width: 1583px) 380px, 24vw'
+
+useHead(() => ({
+    title: `${product.value.title} | BESTPICKLE FARM`,
+    link: [
+        {
+            rel: 'preload',
+            href: product.value.jarImage,
+            imagesrcset: productJarSrcSet.value,
+            imagesizes: productJarSizes,
+            as: 'image',
+            type: 'image/webp',
+            fetchpriority: 'high',
+        },
+    ],
+}))
 
 // Filter out current product from "other products"
 const filteredOtherProducts = computed(() =>
@@ -301,13 +300,35 @@ interface ProductJarInstance {
     destroy: () => void
 }
 
-function createProductJar(
+async function createProductJar(
     container: HTMLElement,
-    options: { labelUrl: string; onReady?: () => void }
-): ProductJarInstance | null {
+    options: { labelUrl: string; onReady?: () => void; isCurrent: () => boolean }
+): Promise<ProductJarInstance | null> {
     const canvas = container.querySelector<HTMLCanvasElement>('[data-jar-canvas]')
     const ctx = canvas?.getContext('2d')
     if (!canvas || !ctx || !options.labelUrl) return null
+
+    const THREE = await import('three')
+    if (!options.isCurrent()) return null
+
+    const {
+        AmbientLight,
+        ClampToEdgeWrapping,
+        FrontSide,
+        LatheGeometry,
+        LinearFilter,
+        LinearMipmapLinearFilter,
+        Mesh,
+        MeshStandardMaterial,
+        OrthographicCamera,
+        RepeatWrapping,
+        Scene,
+        SpotLight,
+        SRGBColorSpace,
+        TextureLoader,
+        Vector2,
+        WebGLRenderer,
+    } = THREE
 
     const L = 630 / 1013
     const ae = 182 // FRONT_ROT
@@ -533,11 +554,16 @@ async function initJar() {
     const labelUrl = product.value.labelImage
     if (container && labelUrl) {
         try {
-            if (generation !== jarInitGeneration || container !== jarContainerRef.value) return
-            jarInstance = createProductJar(container, {
+            const instance = await createProductJar(container, {
                 labelUrl,
                 onReady: markHeroJarReady,
+                isCurrent: () => generation === jarInitGeneration && container === jarContainerRef.value,
             })
+            if (generation !== jarInitGeneration || container !== jarContainerRef.value) {
+                instance?.destroy()
+                return
+            }
+            jarInstance = instance
         } catch (error) {
             console.error('Failed to initialize product detail jar renderer', error)
         }
@@ -876,6 +902,8 @@ onBeforeUnmount(() => {
                     <img
                         class="product-hero__jar-base"
                         :src="product.jarImage"
+                        :srcset="productJarSrcSet"
+                        :sizes="productJarSizes"
                         :alt="product.title"
                         width="995"
                         height="1600"
