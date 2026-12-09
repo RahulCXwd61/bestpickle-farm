@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { JarMaterialItem, JarRenderer } from '~/utils/jarRenderer'
+import { drawStaticJarLabel, JAR_LABEL_GEOMETRY } from '~/utils/jarLabelCanvas'
 import { useCursorLabel } from '~/composables/useCursorLabel'
 import {
     captureJarFlight,
@@ -97,6 +98,8 @@ const labelSpinStartRotations = new Float32Array(products.length)
 const hoverSpinStartedAt = new Float64Array(products.length).fill(-1)
 const hoverSpinBaseRotations = new Float32Array(products.length)
 const labelReady = new Uint8Array(products.length)
+const staticLabelImages: (HTMLImageElement | undefined)[] = new Array(products.length)
+const staticLabelLoadState = new Uint8Array(products.length)
 
 const INTRO_STAGGER_MS = 35
 let artworkRevealTimer: number | null = null
@@ -128,17 +131,9 @@ watch(isPageTransitionLifting, (lifting) => {
     }
 })
 
-// When initial fruit loader begins closing or completes:
-watch(introClosing, (closing) => {
-    if (closing) {
-        activateLabels()
-    }
-})
-
 watch(isAppReady, (ready) => {
     if (ready) {
         revealArtwork()
-        activateLabels()
         scheduleTick()
     }
 })
@@ -149,7 +144,6 @@ let labelsActivated = false
 let isUnmounted = false
 const labelLoadState = new Uint8Array(products.length) // 0=idle, 1=loading, 2=loaded
 const labelContexts: (CanvasRenderingContext2D | null)[] = new Array(products.length).fill(null)
-const LABEL_FRONT_ROTATION = 182
 
 function setItemRef(el: HTMLElement | null, i: number) {
     if (el) itemRefs.value[i] = el
@@ -176,6 +170,33 @@ function ensureLabelLoaded(index: number) {
     })
 }
 
+function loadStaticProductLabel(index: number) {
+    if (staticLabelLoadState[index] !== 0) return
+    const product = products[index]
+    if (!product) return
+
+    const url = `/images/${product.label}`
+    const image = new Image()
+    staticLabelLoadState[index] = 1
+    image.decoding = 'async'
+    image.fetchPriority = index === INITIAL_LCP_PRODUCT_INDEX
+        ? 'high'
+        : visibleFlags[index]
+            ? 'auto'
+            : 'low'
+    image.onload = () => {
+        if (isUnmounted) return
+        staticLabelImages[index] = image
+        staticLabelLoadState[index] = 2
+        renderProductLabel(index, labelRotations[index]!)
+    }
+    image.onerror = () => {
+        staticLabelLoadState[index] = 3
+        console.error(`Failed to load static jar label: ${url}`)
+    }
+    image.src = url
+}
+
 async function activateLabels() {
     if (labelsActivated) return
     labelsActivated = true
@@ -198,6 +219,7 @@ async function activateLabels() {
             canvas.width = rw
             canvas.height = rh
         }
+        if (staticLabelImages[i]) renderProductLabel(i, labelRotations[i]!)
     }
 
     for (let i = 0; i < N; i++) {
@@ -206,7 +228,6 @@ async function activateLabels() {
 }
 
 function renderProductLabel(index: number, rotation = 0) {
-    if (!jarRenderer || !jarMaterials[index] || !labelReady[index]) return
     const canvas = labelRefs.value[index]
     if (!canvas) return
 
@@ -214,9 +235,20 @@ function renderProductLabel(index: number, rotation = 0) {
     if (!context) return
     labelContexts[index] = context
 
-    const offset = LABEL_FRONT_ROTATION / 360 - rotation
-    jarRenderer.render(jarMaterials[index]!, offset)
-    jarRenderer.blit(context)
+    if (jarRenderer && jarMaterials[index] && labelReady[index]) {
+        const offset = JAR_LABEL_GEOMETRY.frontRotation / 360 - rotation
+        jarRenderer.render(jarMaterials[index]!, offset)
+        jarRenderer.blit(context)
+    } else if (staticLabelImages[index]) {
+        drawStaticJarLabel(
+            context,
+            staticLabelImages[index]!,
+            JAR_LABEL_GEOMETRY.frontRotation / 360 - rotation
+        )
+    } else {
+        loadStaticProductLabel(index)
+        return
+    }
     renderedLabelRotations[index] = rotation
 }
 
@@ -874,6 +906,7 @@ function startLabelSpin(index: number) {
 
 function onProductPointerEnter(e: PointerEvent, i: number) {
     if (e.pointerType !== 'mouse') return
+    void activateLabels()
     clearTimeout(productHoverTimeout)
     hoveredIndex = i
     showCursorLabel('Discover the product')
@@ -902,6 +935,7 @@ function onProductPointerLeave(e: PointerEvent, i: number) {
 
 function onTrackPointerDown(e: PointerEvent) {
     if (e.button !== 0) return
+    void activateLabels()
     isDragging      = true
     suppressClick   = false
     pointerStartX   = e.clientX
@@ -972,11 +1006,13 @@ function onItemClick(e: MouseEvent, index: number) {
 
 function onKeydown(e: KeyboardEvent) {
     if (e.key === 'ArrowLeft') {
+        void activateLabels()
         e.preventDefault()
         targetOffset -= 1
         velocity = 0
         scheduleTick()
     } else if (e.key === 'ArrowRight') {
+        void activateLabels()
         e.preventDefault()
         targetOffset += 1
         velocity = 0
@@ -990,6 +1026,7 @@ let wheelTimeout: ReturnType<typeof setTimeout> | undefined
 
 function onWheel(e: WheelEvent) {
     e.preventDefault()
+    void activateLabels()
 
     let delta = e.deltaY
     if (e.deltaMode === 1) delta *= 30
@@ -1051,8 +1088,17 @@ onMounted(() => {
         isProductSliderVisible.value = true
     }
 
-    if (canShowNow || isAppReady.value) {
+    if (isPageTransitionLifting.value) {
         void activateLabels()
+    }
+    for (let i = 0; i < N; i++) {
+        if (visibleFlags[i]) {
+            loadStaticProductLabel(i)
+        }
+        const image = itemRefs.value[i]?.querySelector('img')
+        if (image?.complete && image.naturalWidth > 0) {
+            renderProductLabel(i)
+        }
     }
 })
 
@@ -1113,8 +1159,10 @@ onBeforeUnmount(() => {
                 :ref="(el: any) => setItemRef((el?.$el ?? el) as HTMLElement | null, index)"
                 class="banner-product"
                 :to="product.href"
+                :prefetch="false"
                 :aria-label="product.name"
                 draggable="false"
+                @focus="activateLabels"
                 @pointerenter="onProductPointerEnter($event, index)"
                 @pointerleave="onProductPointerLeave($event, index)"
                 @click="onItemClick($event, index)"

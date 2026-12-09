@@ -16,6 +16,7 @@ import {
     Vector2,
     WebGLRenderer,
 } from 'three'
+import { JAR_LABEL_GEOMETRY } from './jarLabelCanvas'
 
 export interface JarMaterialItem {
     material: MeshStandardMaterial
@@ -33,12 +34,7 @@ export interface JarRenderer {
 }
 
 const CYL_CONFIG = {
-    CYL_TOP: 0.27,
-    CYL_BOT: 0.87,
-    CYL_WIDTH: 0.885,
     CYL_CURV: 3,
-    GAP_LABEL: 0.09,
-    FRONT_ROT: 182,
     LIGHT_INT: 0.58,
     LIGHT_AMB: 0.89,
     LIGHT_X: -1,
@@ -79,15 +75,15 @@ export async function createJarRenderer(): Promise<JarRenderer> {
     const mesh = new Mesh()
     scene.add(mesh)
 
-    const cylHeight = CYL_CONFIG.CYL_BOT - CYL_CONFIG.CYL_TOP
-    const cylRadius = CYL_CONFIG.CYL_WIDTH * ASPECT_RATIO / 2
+    const cylHeight = JAR_LABEL_GEOMETRY.bottom - JAR_LABEL_GEOMETRY.top
+    const cylRadius = JAR_LABEL_GEOMETRY.width * ASPECT_RATIO / 2
     const points: Vector2[] = []
     const segments = 4
     for (let i = 0; i <= segments; i++) {
         points.push(new Vector2(cylRadius, (i / segments - 0.5) * cylHeight))
     }
     mesh.geometry = new LatheGeometry(points, 72)
-    mesh.position.y = 0.5 - (CYL_CONFIG.CYL_TOP + CYL_CONFIG.CYL_BOT) / 2
+    mesh.position.y = 0.5 - (JAR_LABEL_GEOMETRY.top + JAR_LABEL_GEOMETRY.bottom) / 2
     mesh.rotation.x = CYL_CONFIG.CYL_CURV * Math.PI / 180
 
     let renderWidth = 0
@@ -95,8 +91,8 @@ export async function createJarRenderer(): Promise<JarRenderer> {
 
     return {
         createMaterial(url: string, onLoad?: () => void) {
-            const uGap = { value: CYL_CONFIG.GAP_LABEL }
-            const uOffset = { value: CYL_CONFIG.FRONT_ROT / 360 }
+            const uGap = { value: JAR_LABEL_GEOMETRY.gap }
+            const uOffset = { value: JAR_LABEL_GEOMETRY.frontRotation / 360 }
 
             const texture = textureLoader.load(url, () => {
                 onLoad?.()
