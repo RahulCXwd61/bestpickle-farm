@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { JarMaterialItem, JarRenderer } from '~/utils/jarRenderer'
-import { drawStaticJarLabel, JAR_LABEL_GEOMETRY } from '~/utils/jarLabelCanvas'
+import { drawStaticJarLabel, JAR_LABEL_GEOMETRY, type JarLabelSource } from '~/utils/jarLabelCanvas'
 import { useCursorLabel } from '~/composables/useCursorLabel'
 import {
     captureJarFlight,
@@ -98,7 +98,7 @@ const labelSpinStartRotations = new Float32Array(products.length)
 const hoverSpinStartedAt = new Float64Array(products.length).fill(-1)
 const hoverSpinBaseRotations = new Float32Array(products.length)
 const labelReady = new Uint8Array(products.length)
-const staticLabelImages: (HTMLImageElement | undefined)[] = new Array(products.length)
+const staticLabelImages: (JarLabelSource | undefined)[] = new Array(products.length)
 const staticLabelLoadState = new Uint8Array(products.length)
 
 const INTRO_STAGGER_MS = 35
@@ -145,6 +145,11 @@ let isUnmounted = false
 const labelLoadState = new Uint8Array(products.length) // 0=idle, 1=loading, 2=loaded
 const labelContexts: (CanvasRenderingContext2D | null)[] = new Array(products.length).fill(null)
 
+function onProductImageLoad(index: number) {
+    // Only draw labels for slides that are on screen; the rest are loaded when they scroll into view.
+    if (visibleFlags[index]) renderProductLabel(index)
+}
+
 function setItemRef(el: HTMLElement | null, i: number) {
     if (el) itemRefs.value[i] = el
 }
@@ -170,36 +175,99 @@ function ensureLabelLoaded(index: number) {
     })
 }
 
+// Drawing an undecoded AVIF onto a 2D canvas decodes it synchronously on the main thread
+// (~25 ms per label, and createImageBitmap(<img>) does the same). Fetching the file as a Blob and
+// passing that to createImageBitmap decodes it on a worker thread, so the main thread stays free.
+type LabelFetchPriority = 'high' | 'low' | 'auto'
+
+function loadLabelImageElement(url: string, priority: LabelFetchPriority): Promise<HTMLImageElement> {
+    return new Promise((resolve, reject) => {
+        const image = new Image()
+        image.decoding = 'async'
+        image.fetchPriority = priority
+        image.onload = () => {
+            image.decode().catch(() => {}).then(() => resolve(image))
+        }
+        image.onerror = () => reject(new Error(`Failed to load ${url}`))
+        image.src = url
+    })
+}
+
+async function loadLabelSource(url: string, priority: LabelFetchPriority): Promise<JarLabelSource> {
+    if (typeof createImageBitmap === 'function') {
+        try {
+            const response = await fetch(url, { priority } as RequestInit)
+            if (!response.ok) throw new Error(`HTTP ${response.status}`)
+            return await createImageBitmap(await response.blob())
+        } catch {
+            // fall back to a regular <img> below
+        }
+    }
+    return loadLabelImageElement(url, priority)
+}
+
 function loadStaticProductLabel(index: number) {
     if (staticLabelLoadState[index] !== 0) return
     const product = products[index]
     if (!product) return
 
     const url = `/images/${product.label}`
-    const image = new Image()
     staticLabelLoadState[index] = 1
-    image.decoding = 'async'
-    image.fetchPriority = index === INITIAL_LCP_PRODUCT_INDEX
+    const priority: LabelFetchPriority = index === INITIAL_LCP_PRODUCT_INDEX
         ? 'high'
         : visibleFlags[index]
             ? 'auto'
             : 'low'
-    image.onload = () => {
-        if (isUnmounted) return
-        staticLabelImages[index] = image
+
+    loadLabelSource(url, priority).then((source) => {
+        if (isUnmounted) {
+            if ('close' in source) source.close()
+            return
+        }
+        staticLabelImages[index] = source
         staticLabelLoadState[index] = 2
-        renderProductLabel(index, labelRotations[index]!)
-    }
-    image.onerror = () => {
+        // Labels of slides that are off-screen are drawn later, when they scroll into view.
+        if (visibleFlags[index]) renderProductLabel(index, labelRotations[index]!)
+    }).catch(() => {
         staticLabelLoadState[index] = 3
         console.error(`Failed to load static jar label: ${url}`)
+    })
+}
+
+// Start the 3D label renderer after the page has settled, unless the visitor interacts first.
+const LABEL_ACTIVATION_DELAY_MS = 6000
+let labelActivationTimer: number | null = null
+let labelActivationIdleId: number | null = null
+
+function scheduleLabelActivation() {
+    const arm = () => {
+        labelActivationTimer = window.setTimeout(() => {
+            labelActivationTimer = null
+            if ('requestIdleCallback' in window) {
+                labelActivationIdleId = window.requestIdleCallback(() => {
+                    labelActivationIdleId = null
+                    void activateLabels()
+                }, { timeout: 2000 })
+            } else {
+                void activateLabels()
+            }
+        }, LABEL_ACTIVATION_DELAY_MS)
     }
-    image.src = url
+    if (document.readyState === 'complete') arm()
+    else window.addEventListener('load', arm, { once: true })
 }
 
 async function activateLabels() {
     if (labelsActivated) return
     labelsActivated = true
+    if (labelActivationTimer !== null) {
+        window.clearTimeout(labelActivationTimer)
+        labelActivationTimer = null
+    }
+    if (labelActivationIdleId !== null) {
+        window.cancelIdleCallback(labelActivationIdleId)
+        labelActivationIdleId = null
+    }
 
     const { createJarRenderer } = await import('~/utils/jarRenderer')
     const renderer = await createJarRenderer()
@@ -633,8 +701,12 @@ function stepFrame(timestamp: number, snap = false): boolean {
         const distance  = itemDistances[i]!
         const isVisible = visibleFlags[i] === 1
 
-        if (isVisible && labelsActivated && labelLoadState[i] === 0) {
-            ensureLabelLoaded(i)
+        if (isVisible) {
+            if (labelsActivated) {
+                if (labelLoadState[i] === 0) ensureLabelLoaded(i)
+            } else if (staticLabelLoadState[i] === 0) {
+                loadStaticProductLabel(i)
+            }
         }
 
         // Target mouse-attraction values
@@ -724,6 +796,9 @@ function stepFrame(timestamp: number, snap = false): boolean {
                     labelRotations[i] = labelSpinStartRotations[i]! + easeInOutQuint(progress)
                 }
             }
+        }
+        if (isVisible && !labelReady[i] && staticLabelImages[i] && !Number.isFinite(renderedLabelRotations[i]!)) {
+            renderProductLabel(i, labelRotations[i])
         }
         if (isVisible && labelsActivated && labelReady[i] && (!Number.isFinite(renderedLabelRotations[i]) || Math.abs(labelRotations[i]! - renderedLabelRotations[i]!) > LABEL_ROTATION_RENDER_THRESHOLD)) {
             renderProductLabel(i, labelRotations[i])
@@ -1088,12 +1163,19 @@ onMounted(() => {
         isProductSliderVisible.value = true
     }
 
-    void activateLabels()
+    if (isReturningHome) {
+        // The return animation spins the labels, which needs the 3D renderer right away.
+        void activateLabels()
+    } else {
+        // Static labels are shown first. The three.js / WebGL upgrade is heavy (736 KB + shader
+        // compile), so it waits until the first interaction (every handler below calls
+        // activateLabels) or until the page has been idle for a while.
+        scheduleLabelActivation()
+    }
 
     for (let i = 0; i < N; i++) {
-        if (visibleFlags[i]) {
-            loadStaticProductLabel(i)
-        }
+        if (!visibleFlags[i]) continue
+        loadStaticProductLabel(i)
         const image = itemRefs.value[i]?.querySelector('img')
         if (image?.complete && image.naturalWidth > 0) {
             renderProductLabel(i)
@@ -1109,6 +1191,11 @@ onBeforeUnmount(() => {
     if (productSliderRevealTimer !== null) {
         window.clearTimeout(productSliderRevealTimer)
     }
+    if (labelActivationTimer !== null) window.clearTimeout(labelActivationTimer)
+    if (labelActivationIdleId !== null) window.cancelIdleCallback(labelActivationIdleId)
+    staticLabelImages.forEach((source) => {
+        if (source && 'close' in source) source.close()
+    })
     if (rafId) cancelAnimationFrame(rafId)
     rafId = 0
     clearTimeout(suppressClickTimeout)
@@ -1177,7 +1264,7 @@ onBeforeUnmount(() => {
                     :loading="index === INITIAL_LCP_PRODUCT_INDEX ? 'eager' : 'lazy'"
                     :fetchpriority="index === INITIAL_LCP_PRODUCT_INDEX ? 'high' : 'auto'"
                     :decoding="index === INITIAL_LCP_PRODUCT_INDEX ? 'sync' : 'async'"
-                    @load="renderProductLabel(index)"
+                    @load="onProductImageLoad(index)"
                 />
                 <canvas
                     :ref="(el) => setLabelRef(el as HTMLCanvasElement | null, index)"

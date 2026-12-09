@@ -9,7 +9,6 @@ export default defineNuxtConfig({
   dir: {
     public: '../public'
   },
-  modules: ['@nuxt/content'],
   routeRules: {
     '/creation': { prerender: true }
   },
