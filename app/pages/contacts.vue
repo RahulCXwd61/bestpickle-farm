@@ -82,6 +82,7 @@ onMounted(() => {
             if (stageRef.value !== stage) return
             physics = createFruitPhysics(stage, {
                 gravity: 3.35,
+                hullSampleStep: 48,
                 interactive: false,
                 clickBlastRadius: 420,
             })

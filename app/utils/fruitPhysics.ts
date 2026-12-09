@@ -6,6 +6,7 @@ export interface FruitPhysicsOptions {
     gravity?: number
     seed?: number
     shellRadius?: number
+    hullSampleStep?: number
     simpleBodies?: boolean
     uniformShape?: boolean
     interactive?: boolean
@@ -57,6 +58,10 @@ export function createFruitPhysicsStage(stageEl: HTMLElement, options: FruitPhys
 
     const { Engine, Runner, Composite, Bodies, Body, Mouse, MouseConstraint, Events, Vertices, Sleeping } = Matter
     const rand = options.seed === undefined ? Math.random : createRng(options.seed)
+    const requestedSampleStep = options.hullSampleStep
+    const hullSampleStep = typeof requestedSampleStep === 'number' && Number.isFinite(requestedSampleStep)
+        ? Math.max(16, requestedSampleStep)
+        : 16
 
     const samplePath = (path: SVGPathElement, step: number) => {
         const len = path.getTotalLength()
@@ -111,12 +116,12 @@ export function createFruitPhysicsStage(stageEl: HTMLElement, options: FruitPhys
         const sx = vb?.width ? w / vb.width : 1
         const sy = vb?.height ? h / vb.height : 1
         const paths = Array.from(el.querySelectorAll('path'))
-        const cacheKey = `${vbW}x${vbH}:${paths.map((p) => p.getAttribute('d') || '').join('|')}`
+        const cacheKey = `${hullSampleStep}:${vbW}x${vbH}:${paths.map((p) => p.getAttribute('d') || '').join('|')}`
         let cached = hullCache.get(cacheKey)
         if (!cached) {
             const rawPts: { x: number; y: number }[] = []
             paths.forEach((p) => {
-                samplePath(p, 16).forEach((pt) => {
+                samplePath(p, hullSampleStep).forEach((pt) => {
                     rawPts.push({ x: pt.x, y: pt.y })
                 })
             })

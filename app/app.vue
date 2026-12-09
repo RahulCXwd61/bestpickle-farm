@@ -9,15 +9,36 @@ const isAppReady = useIsAppReady()
 const isPageContentHidden = usePageTransitionContentHidden()
 const isHeaderReady = computed(() => introClosing.value || introCovered.value || introReady.value || isAppReady.value)
 
-useHead(() => ({
-    link: [{
-        key: 'route-stylesheet',
-        rel: 'stylesheet',
-        href: !import.meta.dev && route.path.replace(/^\/+|\/+$/g, '') === ''
-            ? '/home.css'
-            : '/css/main.css',
-    }],
-}))
+useHead(() => {
+    const normalizedPath = route.path.replace(/^\/+|\/+$/g, '')
+    const isProductionHomePage = !import.meta.dev && normalizedPath === ''
+    const isProductionContactPage = !import.meta.dev && normalizedPath === 'contacts'
+    const routeStylesheet = isProductionHomePage
+        ? '/home.css'
+        : isProductionContactPage
+            ? '/contacts.css'
+            : '/css/main.css'
+
+    return {
+        link: [
+            ...(isProductionHomePage || isProductionContactPage
+                ? [{
+                    key: isProductionHomePage ? 'home-stylesheet-preload' : 'contacts-stylesheet-preload',
+                    rel: 'preload' as const,
+                    href: routeStylesheet,
+                    as: 'style' as const,
+                    fetchpriority: 'high' as const,
+                    tagPriority: 1,
+                }]
+                : []),
+            {
+                key: 'route-stylesheet',
+                rel: 'stylesheet',
+                href: routeStylesheet,
+            },
+        ],
+    }
+})
 </script>
 
 <template>
