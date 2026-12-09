@@ -25,7 +25,7 @@ export default defineNuxtConfig({
       await minifyPublicCss(generatedCssPath)
       nitro.options.publicAssets.unshift({
         dir: generatedCssPath,
-        baseURL: '/css'
+        baseURL: '/'
       })
     }
   },

@@ -40,9 +40,11 @@ export async function minifyPublicCss(outputCss) {
     }).code
 
     mkdirSync(outputCss, { recursive: true })
-    writeFileSync(resolve(outputCss, 'main.css'), minifiedMain)
+    const outputCssSubdirectory = resolve(outputCss, 'css')
+    mkdirSync(outputCssSubdirectory, { recursive: true })
+    writeFileSync(resolve(outputCssSubdirectory, 'main.css'), minifiedMain)
     writeFileSync(resolve(outputCss, 'home.css'), minifiedHome)
 
     console.log(`Minified /css/main.css: ${sourceCss.length} -> ${minifiedMain.length} bytes`)
-    console.log(`Generated /css/home.css: ${minifiedHome.length} bytes`)
+    console.log(`Generated /home.css: ${minifiedHome.length} bytes`)
 }

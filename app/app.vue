@@ -14,7 +14,7 @@ useHead(() => ({
         key: 'route-stylesheet',
         rel: 'stylesheet',
         href: !import.meta.dev && route.path.replace(/^\/+|\/+$/g, '') === ''
-            ? '/css/home.css'
+            ? '/home.css'
             : '/css/main.css',
     }],
 }))
