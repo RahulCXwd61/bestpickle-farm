@@ -369,7 +369,6 @@ p {
 }
 
 .header-main .header-menu-btn {
-    min-height: 48px;
     padding-block: 5.5px;
 }
 
@@ -2536,7 +2535,8 @@ nav .normal-letter {
 }
 
 .site-footer__social {
-    gap: 30px
+    gap: 30px;
+    flex-wrap: wrap
 }
 
 .site-footer__link {
@@ -5237,5 +5237,8 @@ body.is-jar-fade .site-page-leave-to {
     }
     .nav-sub-ul{
         gap: clamp(10px, 9.2vw, 48px);
+    }
+    .contact{
+        justify-content: space-between;
     }
 }
