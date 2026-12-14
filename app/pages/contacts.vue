@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { getFruitMotifMarkup, type FruitMotifKey } from '~/utils/fruitMotifs'
 import type { FruitPhysicsInstance } from '~/utils/fruitPhysics'
 import { uniqueSvgMarkup } from '~/utils/uniqueSvgMarkup'
@@ -56,6 +56,13 @@ const stageRef = ref<HTMLElement | null>(null)
 let physics: FruitPhysicsInstance | null = null
 let idleCallbackHandle: number | null = null
 let fallbackTimeout: number | null = null
+let sizeRetryFrame: number | null = null
+let stopVisibleWatch: (() => void) | null = null
+
+// The fruits fall when the page is actually on screen: not while the intro loader or the page
+// transition curtain still covers it (they would land before anyone sees them).
+const isAppReady = useIsAppReady()
+const isPageContentHidden = usePageTransitionContentHidden()
 
 function canHover() {
     return window.matchMedia('(hover: hover) and (pointer: fine)').matches
@@ -76,7 +83,16 @@ onMounted(() => {
     const stage = stageRef.value
     if (!stage) return
 
-    const startPhysics = async () => {
+    const startPhysics = async (attempt = 0) => {
+        // Never measure an unstyled / not yet laid out stage: wait a few frames for its size.
+        const firstFruit = stage.querySelector<HTMLElement>('[data-fruit]')
+        if ((stage.clientWidth < 10 || stage.clientHeight < 10 || !firstFruit?.offsetWidth) && attempt < 120) {
+            sizeRetryFrame = window.requestAnimationFrame(() => {
+                sizeRetryFrame = null
+                void startPhysics(attempt + 1)
+            })
+            return
+        }
         try {
             const { createFruitPhysics } = await import('~/utils/fruitPhysics')
             if (stageRef.value !== stage) return
@@ -91,15 +107,29 @@ onMounted(() => {
         }
     }
 
-    const idleWindow = window as IdleCallbackWindow
-    if (idleWindow.requestIdleCallback) {
-        idleCallbackHandle = idleWindow.requestIdleCallback(() => {
-            void startPhysics()
-        }, { timeout: 1500 })
+    const scheduleStart = () => {
+        const idleWindow = window as IdleCallbackWindow
+        if (idleWindow.requestIdleCallback) {
+            idleCallbackHandle = idleWindow.requestIdleCallback(() => {
+                void startPhysics()
+            }, { timeout: 600 })
+        } else {
+            fallbackTimeout = window.setTimeout(() => {
+                void startPhysics()
+            }, 100)
+        }
+    }
+
+    const isPageVisible = () => isAppReady.value && !isPageContentHidden.value
+    if (isPageVisible()) {
+        scheduleStart()
     } else {
-        fallbackTimeout = window.setTimeout(() => {
-            void startPhysics()
-        }, 500)
+        stopVisibleWatch = watch(isPageVisible, (visible) => {
+            if (!visible) return
+            stopVisibleWatch?.()
+            stopVisibleWatch = null
+            scheduleStart()
+        })
     }
 })
 
@@ -107,6 +137,10 @@ onBeforeUnmount(() => {
     const idleWindow = window as IdleCallbackWindow
     if (idleCallbackHandle !== null) idleWindow.cancelIdleCallback?.(idleCallbackHandle)
     if (fallbackTimeout !== null) window.clearTimeout(fallbackTimeout)
+    if (sizeRetryFrame !== null) window.cancelAnimationFrame(sizeRetryFrame)
+    stopVisibleWatch?.()
+    stopVisibleWatch = null
+    sizeRetryFrame = null
     idleCallbackHandle = null
     fallbackTimeout = null
     physics?.destroy()
@@ -139,7 +173,7 @@ onBeforeUnmount(() => {
                 ></div>
             </div>
 
-            <a href="/privacy" class="banner-button">Privacy & Cookies</a>
+            <NuxtLink to="/privacy" class="banner-button">Privacy & Cookies</NuxtLink>
             <div class="contact__content">
                 <h1 id="contact-title" class="contact__title" data-animate="fade-up">Contact</h1>
                 <h2 class="contact__subtitle" data-animate="fade-up" data-animate-delay="100">BestPickle begins in the soil and comes alive through connection.</h2>

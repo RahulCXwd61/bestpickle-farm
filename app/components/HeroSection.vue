@@ -1301,7 +1301,7 @@ onBeforeUnmount(() => {
             </NuxtLink>
         </div>
 
-        <a href="/privacy" class="banner-button">Privacy & Cookies</a>
+        <NuxtLink to="/privacy" class="banner-button">Privacy & Cookies</NuxtLink>
         <p class="banner-prompt desktop-prompt">Scroll for discover</p>
         <p class="banner-prompt mobile-prompt">Slide for discover</p>
     </section>

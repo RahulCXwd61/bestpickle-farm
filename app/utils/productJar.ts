@@ -78,14 +78,12 @@ export function createProductJar(
 
     let needsDraw = true
     let isReadyFired = false
+    let isTextureLoaded = false
 
     const textureLoader = new TextureLoader()
     const texture = textureLoader.load(options.labelUrl, () => {
+        isTextureLoaded = true
         needsDraw = true
-        if (!isReadyFired) {
-            isReadyFired = true
-            options.onReady?.()
-        }
     })
     texture.wrapS = RepeatWrapping
     texture.wrapT = ClampToEdgeWrapping
@@ -159,6 +157,8 @@ uniform float uOffset;`
     const renderLoop = () => {
         if (!isRunning) return
         rafId = requestAnimationFrame(renderLoop)
+        // Never draw before the label texture is uploaded: an unloaded map renders solid black.
+        if (!isTextureLoaded) return
         const offset = initialOffset + spin
         if (!needsDraw && Math.abs(offset - lastOffset) < 1e-6) return
         needsDraw = false
@@ -167,6 +167,10 @@ uniform float uOffset;`
         renderer.render(scene, camera)
         ctx.clearRect(0, 0, domW, domH)
         ctx.drawImage(renderer.domElement, 0, 0)
+        if (!isReadyFired) {
+            isReadyFired = true
+            options.onReady?.()
+        }
     }
 
     rafId = requestAnimationFrame(renderLoop)

@@ -378,13 +378,11 @@ async function createProductJar(
 
     const textureLoader = new TextureLoader()
     let isReadyFired = false
+    let isTextureLoaded = false
 
     const texture = textureLoader.load(options.labelUrl, () => {
+        isTextureLoaded = true
         needsDraw = true
-        if (!isReadyFired) {
-            isReadyFired = true
-            options.onReady?.()
-        }
     })
     texture.wrapS = RepeatWrapping
     texture.wrapT = ClampToEdgeWrapping
@@ -458,6 +456,10 @@ uniform float uOffset;`
 
     const renderLoop = () => {
         if (!isRunning) return
+        if (!isTextureLoaded) {
+            rafId = requestAnimationFrame(renderLoop)
+            return
+        }
         const currentOffsetVal = initialOffset - spin
         if (needsDraw || Math.abs(currentOffsetVal - lastOffset) > 0.0001) {
             uOffset.value = currentOffsetVal
@@ -466,6 +468,10 @@ uniform float uOffset;`
             ctx.drawImage(renderer.domElement, 0, 0)
             lastOffset = currentOffsetVal
             needsDraw = false
+            if (!isReadyFired) {
+                isReadyFired = true
+                options.onReady?.()
+            }
         }
         rafId = requestAnimationFrame(renderLoop)
     }

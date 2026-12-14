@@ -20,8 +20,7 @@
   },
   "devDependencies": {
     "@types/matter-js": "^0.20.2",
-    "lightningcss": "^1.33.0",
-    "purgecss": "^9.1.0",
-    "@types/three": "^0.187.0"
+    "@types/three": "^0.187.0",
+    "lightningcss": "^1.33.0"
   }
 }
