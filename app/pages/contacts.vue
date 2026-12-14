@@ -179,22 +179,6 @@ onBeforeUnmount(() => {
                 <h2 class="contact__subtitle" data-animate="fade-up" data-animate-delay="100">BestPickle begins in the soil and comes alive through connection.</h2>
 
                 <div class="contact__blocks">
-                    <div class="contact__block" data-animate="fade-up">
-                        <p class="contact__label">Operational address</p>
-                        <div class="contact__address">
-                            <p>Contrada Bellanova, sn</p>
-                            <p>96014 - Florida</p>
-                        </div>
-                    </div>
-
-                    <div class="contact__block" data-animate="fade-up" data-animate-delay="100">
-                        <p class="contact__label">Registered address</p>
-                        <div class="contact__address">
-                            <p>Contrada Bellanova, sn</p>
-                            <p>96014 - Florida</p>
-                        </div>
-                    </div>
-
                     <div class="contact__block" data-animate="fade-up" data-animate-delay="200">
                         <p class="contact__label">Follow us</p>
                         <a
@@ -214,7 +198,6 @@ onBeforeUnmount(() => {
 
                 <div class="contact__mail" data-animate="fade-up" data-animate-delay="150">
                     <p>Have a question or want to learn more about our harvests? Send us a note—we’d love to share more about BESTPICKLE FARM.</p>
-                    <a href="#">info@dumy.it</a>
                 </div>
             </div>
         </section>

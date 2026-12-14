@@ -51,11 +51,10 @@ function saveCookiePreferences() {
             <section class="privacy-page__section" data-animate>
                 <h2>1. Data controller</h2>
                 <p>
-                    BESTPICKLE Farm, Contrada Perciata s.n.c. — 96014 Floridia (SR), Italy.
+                    BESTPICKLE Farm,
                 </p>
                 <p>
-                    For any questions or requests regarding your personal data, please contact us at:
-                    <a href="#">info@dumy.it</a>.
+                    For any questions or requests regarding your personal data.
                 </p>
                 <p>
                     A Data Protection Officer (DPO) has not been appointed, as it is not required under applicable law.
@@ -111,14 +110,7 @@ function saveCookiePreferences() {
             <section class="privacy-page__section" data-animate>
                 <h2>6. Your rights</h2>
                 <p>
-                   You have the right to request access to, correction of, erasure of, or restriction of processing of your personal data, as well as the right to data portability and to object to processing, by writing to
-                    <a href="#">info@dumy.it</a>.
-                </p>
-                <p>
-                    You may also lodge a complaint with the
-                    <a href="#" target="_blank" rel="noopener noreferrer">
-                        Data Protection Authority
-                    </a>.
+                   You have the right to request access to, correction of, erasure of, or restriction of processing of your personal data, as well as the right to data portability and to object to processing.
                 </p>
             </section>
         </article>

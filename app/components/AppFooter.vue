@@ -31,7 +31,6 @@ const route = useRoute()
                     />
                     <div class="site-footer__copyright">
                         <p class="site-footer__copyright-strong">©2026 | BESTPICKLE FARM</p>
-                        <p>VAT IT00000000000</p>
                     </div>
                 </div>
 
@@ -48,23 +47,6 @@ const route = useRoute()
                     </ul>
                 </nav>
 
-                <div class="site-footer__sedi">
-                    <div class="site-footer__block">
-                        <p class="site-footer__label">Operational address</p>
-                        <div class="site-footer__text">
-                            <p>Contrada Bellanova, sn </p>
-                            <p>96014 - Florida</p>
-                        </div>
-                    </div>
-                    <div class="site-footer__block">
-                        <p class="site-footer__label">Registered address</p>
-                        <div class="site-footer__text">
-                            <p>Contrada Bellanova, sn</p>
-                            <p>96014 - Florida</p>
-                        </div>
-                    </div>
-                </div>
-
                 <div class="site-footer__contact">
                     <div class="site-footer__block">
                         <p class="site-footer__label">Follow us</p>
@@ -77,7 +59,6 @@ const route = useRoute()
                         <div class="site-footer__message">
                             <p>Have a question or want to learn more about our harvests? Send us a note—we’d love to share more about BESTPICKLE FARM.</p>
                         </div>
-                        <a href="javascript:void(0)" class="site-footer__email">info@dumy.it</a>
                     </div>
                 </div>
             </div>
