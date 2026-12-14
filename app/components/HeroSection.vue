@@ -18,6 +18,7 @@ const isPageTransitionActive = usePageTransitionActive()
 const isPageTransitionLifting = usePageTransitionLifting()
 const isAppReady = useIsAppReady()
 const introClosing = useSiteIntroClosing()
+const heroLabelsReady = useHeroLabelsReady()
 const shouldDelayHomeSlider = useState<boolean>('home-slider-return-delay', () => false)
 
 const products = [
@@ -122,7 +123,6 @@ function triggerReturnLabelSpin() {
     scheduleTick()
 }
 
-// When navigating from another page, the curtain lifts:
 watch(isPageTransitionLifting, (lifting) => {
     if (lifting) {
         revealArtwork()
@@ -146,7 +146,6 @@ const labelLoadState = new Uint8Array(products.length) // 0=idle, 1=loading, 2=l
 const labelContexts: (CanvasRenderingContext2D | null)[] = new Array(products.length).fill(null)
 
 function onProductImageLoad(index: number) {
-    // Only draw labels for slides that are on screen; the rest are loaded when they scroll into view.
     if (visibleFlags[index]) renderProductLabel(index)
 }
 
@@ -167,17 +166,45 @@ function ensureLabelLoaded(index: number) {
     if (!product) return
 
     labelLoadState[index] = 1
-    jarMaterials[index] = jarRenderer.createMaterial(`/images/${product.label}`, () => {
-        if (isUnmounted) return
-        labelLoadState[index] = 2
-        labelReady[index] = 1
-        renderProductLabel(index, labelRotations[index])
-    })
+    const url = `/images/${product.label}`
+    const renderer = jarRenderer
+    const create = (blob?: Blob) => {
+        if (isUnmounted || jarRenderer !== renderer) return
+        jarMaterials[index] = renderer.createMaterial(url, () => {
+            if (isUnmounted) return
+            labelLoadState[index] = 2
+            labelReady[index] = 1
+            renderProductLabel(index, labelRotations[index])
+            checkHeroLabelsReady()
+        }, blob)
+    }
+    getLabelBlob(index, 'high').then(create, () => create())
 }
 
-// Drawing an undecoded AVIF onto a 2D canvas decodes it synchronously on the main thread
-// (~25 ms per label, and createImageBitmap(<img>) does the same). Fetching the file as a Blob and
-// passing that to createImageBitmap decodes it on a worker thread, so the main thread stays free.
+function checkHeroLabelsReady() {
+    if (heroLabelsReady.value) return
+    for (let i = 0; i < N; i++) {
+        if (visibleFlags[i] && !labelReady[i]) return
+    }
+    heroLabelsReady.value = true
+}
+
+const labelBlobPromises: (Promise<Blob> | undefined)[] = new Array(products.length)
+
+function getLabelBlob(index: number, priority: LabelFetchPriority): Promise<Blob> {
+    let promise = labelBlobPromises[index]
+    if (!promise) {
+        const url = `/images/${products[index]!.label}`
+        promise = fetch(url, { priority } as RequestInit).then((response) => {
+            if (!response.ok) throw new Error(`HTTP ${response.status}`)
+            return response.blob()
+        })
+        promise.catch(() => { labelBlobPromises[index] = undefined })
+        labelBlobPromises[index] = promise
+    }
+    return promise
+}
+
 type LabelFetchPriority = 'high' | 'low' | 'auto'
 
 function loadLabelImageElement(url: string, priority: LabelFetchPriority): Promise<HTMLImageElement> {
@@ -193,14 +220,11 @@ function loadLabelImageElement(url: string, priority: LabelFetchPriority): Promi
     })
 }
 
-async function loadLabelSource(url: string, priority: LabelFetchPriority): Promise<JarLabelSource> {
+async function loadLabelSource(index: number, url: string, priority: LabelFetchPriority): Promise<JarLabelSource> {
     if (typeof createImageBitmap === 'function') {
         try {
-            const response = await fetch(url, { priority } as RequestInit)
-            if (!response.ok) throw new Error(`HTTP ${response.status}`)
-            return await createImageBitmap(await response.blob())
+            return await createImageBitmap(await getLabelBlob(index, priority))
         } catch {
-            // fall back to a regular <img> below
         }
     }
     return loadLabelImageElement(url, priority)
@@ -219,14 +243,13 @@ function loadStaticProductLabel(index: number) {
             ? 'auto'
             : 'low'
 
-    loadLabelSource(url, priority).then((source) => {
+    loadLabelSource(index, url, priority).then((source) => {
         if (isUnmounted) {
             if ('close' in source) source.close()
             return
         }
         staticLabelImages[index] = source
         staticLabelLoadState[index] = 2
-        // Labels of slides that are off-screen are drawn later, when they scroll into view.
         if (visibleFlags[index]) renderProductLabel(index, labelRotations[index]!)
     }).catch(() => {
         staticLabelLoadState[index] = 3
@@ -234,7 +257,6 @@ function loadStaticProductLabel(index: number) {
     })
 }
 
-// Start the 3D label renderer after the page has settled, unless the visitor interacts first.
 const LABEL_ACTIVATION_DELAY_MS = 6000
 let labelActivationTimer: number | null = null
 let labelActivationIdleId: number | null = null
@@ -269,8 +291,15 @@ async function activateLabels() {
         labelActivationIdleId = null
     }
 
-    const { createJarRenderer } = await import('~/utils/jarRenderer')
-    const renderer = await createJarRenderer()
+    let renderer: JarRenderer
+    try {
+        const { createJarRenderer } = await import('~/utils/jarRenderer')
+        renderer = await createJarRenderer()
+    } catch (error) {
+        console.error('Failed to start the 3D label renderer', error)
+        heroLabelsReady.value = true
+        return
+    }
     if (isUnmounted) {
         renderer.dispose()
         return
@@ -337,7 +366,7 @@ let previousActiveIndex = INITIAL_CAROUSEL_OFFSET
 
 let velocity = 0              
 
-// Mouse-attraction state
+// -------------- Mouse-attraction state --------------
 const mouse     = { x: 0, y: 0 }   // raw
 const mouseLerp = { x: 0, y: 0 }   // smoothed
 
@@ -355,7 +384,7 @@ let hasPointer   = false
 let hoveredIndex = -1
 let productHoverTimeout: ReturnType<typeof setTimeout> | undefined
 
-// Per-product lerped values
+// -------------- Per-product lerped values --------------
 const lPullX   = new Float32Array(N)
 const lPullY   = new Float32Array(N)
 const lLean    = new Float32Array(N)
@@ -371,7 +400,6 @@ const lOpacity = new Float32Array(N).fill(1)
 const lBlur    = new Float32Array(N)
 const lBright  = new Float32Array(N).fill(1.1)
 
-// Preallocated scratch buffers & DOM style caches (zero per-frame allocations)
 const itemOffsets = new Float32Array(N)
 const itemDistances = new Float32Array(N)
 const sortedIndices = Array.from({ length: N }, (_, i) => i)
@@ -538,7 +566,7 @@ function stepFrame(timestamp: number, snap = false): boolean {
 
     let anyMotion = false
 
-    // 1. Advance carousel position
+    // -------------- Advance carousel position --------------
     if (isDragging) {
         currentOffset = targetOffset
         anyMotion = true
@@ -573,7 +601,7 @@ function stepFrame(timestamp: number, snap = false): boolean {
         }
     }
 
-    // 2. Smooth mouse
+    // -------------- Smooth mouse --------------
     if (hasPointer) {
         const prevMx = mouseLerp.x
         const prevMy = mouseLerp.y
@@ -644,7 +672,6 @@ function stepFrame(timestamp: number, snap = false): boolean {
         }
     }
 
-    // 3. Per-product update
     const spacing        = getSlideSpacing(vw)
     const vertSpacing    = Math.min(75, Math.max(20, vw * 0.05))
     const trackCX        = vw * 0.5
@@ -1157,19 +1184,17 @@ onMounted(() => {
     window.addEventListener('resize', onWindowResize)
     sliderElement.value?.addEventListener('wheel', onWheel, { passive: false })
 
-    // Snap initial carousel layout synchronously in a single pass with 0 continuous rAF overhead
     stepFrame(performance.now(), true)
     if (!isReturningHome) {
         isProductSliderVisible.value = true
     }
 
     if (isReturningHome) {
-        // The return animation spins the labels, which needs the 3D renderer right away.
+        void activateLabels()
+    } else if (!isAppReady.value) {
         void activateLabels()
     } else {
-        // Static labels are shown first. The three.js / WebGL upgrade is heavy (736 KB + shader
-        // compile), so it waits until the first interaction (every handler below calls
-        // activateLabels) or until the page has been idle for a while.
+        heroLabelsReady.value = true
         scheduleLabelActivation()
     }
 
@@ -1223,8 +1248,8 @@ onBeforeUnmount(() => {
         @pointerleave="onPointerLeave"
     >
         <div class="banner-artwork" :class="{ 'is-visible': isArtworkVisible }" aria-hidden="true">
-            <img ref="artworkShapeElement" class="banner-artwork__shape" src="/images/back-slider-home.webp"  decoding="async" alt="" fetchpriority="high" width="1407" height="601" />
-            <img ref="artworkBadgeElement" class="banner-artwork__badge" src="/images/circle-text-en.webp" alt="" decoding="async" fetchpriority="high" width="885" height="884" />
+            <img ref="artworkShapeElement" class="banner-artwork__shape" src="/images/back-slider-home.webp" alt="" fetchpriority="low" width="1407" height="601" />
+            <img ref="artworkBadgeElement" class="banner-artwork__badge" src="/images/circle-text-en.webp" alt="" fetchpriority="low" width="885" height="884" />
         </div>
 
         <div

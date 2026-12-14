@@ -22,6 +22,8 @@ interface FruitBody {
     sleeping: boolean
 }
 
+const ENCLOSING_RADIUS_RATIO = 0.5
+
 export function createLoaderFruitPhysicsStage(
     stageEl: HTMLElement,
     options: LoaderFruitPhysicsOptions = {},
@@ -46,25 +48,41 @@ export function createLoaderFruitPhysicsStage(
         return { destroy: () => {} }
     }
 
-    // Batch read dimensions once before any style writes
     const sizes = items.map((el) => ({
         w: el.offsetWidth || 120,
         h: el.offsetHeight || 120,
     }))
 
-    const bodies: FruitBody[] = new Array(items.length)
+    const AREA_BUDGET = 0.5
+    let usedArea = 0
+    const stageArea = width * height
+    const kept: number[] = []
     for (let i = 0; i < items.length; i++) {
+        const { w, h } = sizes[i]!
+        const r = Math.max(w, h) * ENCLOSING_RADIUS_RATIO
+        const area = Math.PI * r * r
+        if (usedArea + area <= stageArea * AREA_BUDGET) {
+            usedArea += area
+            kept.push(i)
+        } else {
+            items[i]!.style.display = 'none'
+        }
+    }
+
+    const bodies: FruitBody[] = new Array(kept.length)
+    for (let k = 0; k < kept.length; k++) {
+        const i = kept[k]!
         const el = items[i]!
         const { w, h } = sizes[i]!
         const halfW = w * 0.5
         const halfH = h * 0.5
-        const radius = Math.min(w, h) * 0.43
+        const radius = Math.max(w, h) * ENCLOSING_RADIUS_RATIO
         const x = Math.max(radius, w * 0.15 + Math.random() * Math.max(1, width - w * 1.3))
-        const y = -(h + 100) - i * 85 - Math.random() * 90
+        const y = -(h + 100) - k * 85 - Math.random() * 90
         const angle = (Math.random() - 0.5) * 0.24
 
         el.style.transformOrigin = '50% 50%'
-        bodies[i] = {
+        bodies[k] = {
             el,
             x,
             y,
@@ -98,7 +116,7 @@ export function createLoaderFruitPhysicsStage(
     }
 
     const stepPhysics = (dt: number) => {
-        const subSteps = 2
+        const subSteps = 3
         const sdt = dt / subSteps
         const restitution = 0.14
         const friction = 0.86
@@ -138,6 +156,7 @@ export function createLoaderFruitPhysicsStage(
                 }
             }
 
+            for (let pass = 0; pass < 3; pass++)
             for (let i = 0; i < bodies.length; i++) {
                 const a = bodies[i]!
                 for (let j = i + 1; j < bodies.length; j++) {

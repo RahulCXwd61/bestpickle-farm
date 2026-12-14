@@ -31,6 +31,7 @@ export const useJarFlight = () => useState<JarFlightState | null>('jar-flight', 
 export const useIsAppReady = () => useState<boolean>('app-ready', () => false)
 export const useSiteIntroCovered = () => useState<boolean>('site-intro-covered', () => false)
 export const useSiteIntroClosing = () => useState<boolean>('site-intro-closing', () => false)
+export const useHeroLabelsReady = () => useState<boolean>('hero-labels-ready', () => false)
 export const useSiteIntroReady = () => useState<boolean>('site-intro-ready', () => false)
 
 function getCumulativeTransform(el: HTMLElement): DOMMatrixReadOnly {

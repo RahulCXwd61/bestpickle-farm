@@ -7,12 +7,10 @@ const props = withDefaults(
     defineProps<{
         closeDelayMs?: number
         gravity?: number
-        progressDurationMs?: number
     }>(),
     {
         closeDelayMs: 1800,
         gravity: 3.35,
-        progressDurationMs: 1700,
     }
 )
 
@@ -23,11 +21,15 @@ const emit = defineEmits<{
 const PROGRESS_START_DELAY_MS = 300
 const BASE_UNIT = 300
 const SCALE_MULT = 1.2
-const DUPLICATION_COUNT = 2
+const DUPLICATION_COUNT = 1
 const APP_READY_RATIO = 0.62
-const FALLBACK_DESKTOP_MS = 2000
-const FALLBACK_MOBILE_MS = 2500
+const MIN_VISIBLE_MS = 1100
+const MAX_WAIT_MS = 8000
 const SETTLED_RATIO = 0.8
+const WEIGHT_FONTS = 20
+const WEIGHT_LOADED = 30
+const WEIGHT_CONTENT = 40
+const CREEP_CAP = 90
 
 const SCALE_OVERRIDES: Record<string, number> = {
     'fruit-06': 0.95,
@@ -61,7 +63,12 @@ const markRef = ref<HTMLElement | null>(null)
 const isClosing = ref(false)
 const isHidden = ref(false)
 const isProgressDone = ref(false)
-
+const route = useRoute()
+const heroLabelsReady = useHeroLabelsReady()
+const needsHeroLabels = route.path === '/'
+let fontsReady = false
+let pageLoaded = false
+let mountedAt = 0
 const introCovered = useSiteIntroCovered()
 const introClosing = useSiteIntroClosing()
 const introReady = useSiteIntroReady()
@@ -78,9 +85,6 @@ let physicsIdleTimeout = false
 let isUnmounted = false
 let hasClosed = false
 let hasSettled = false
-
-const getFallbackDelay = () =>
-    window.matchMedia('(max-width: 480px)').matches ? FALLBACK_MOBILE_MS : FALLBACK_DESKTOP_MS
 
 function cleanup() {
     cancelAnimationFrame(rafId)
@@ -138,7 +142,7 @@ function triggerClose() {
 }
 
 function maybeClose() {
-    if (hasSettled && isProgressDone.value && !hasClosed) {
+    if (isProgressDone.value && !hasClosed) {
         triggerClose()
     }
 }
@@ -148,29 +152,60 @@ function onSettled() {
     maybeClose()
 }
 
+function getTargetPercent(elapsed: number) {
+    const contentReady = !needsHeroLabels || heroLabelsReady.value
+    if (fontsReady && pageLoaded && contentReady) return 100
+    const done =
+        (fontsReady ? WEIGHT_FONTS : 0) +
+        (pageLoaded ? WEIGHT_LOADED : 0) +
+        (contentReady ? WEIGHT_CONTENT : 0)
+    const creep = Math.min(CREEP_CAP - done, (elapsed / 1000) * 12)
+    return Math.min(CREEP_CAP, done + Math.max(0, creep))
+}
+
 function startProgress() {
-    let startTime = 0
-    let lastPct = -1
+    let lastFrame = 0
+    let percent = 0
+    let lastShown = -1
     const step = (now: number) => {
-        if (!startTime) startTime = now
-        const progress = Math.min(1, (now - startTime) / props.progressDurationMs)
-        const nextPct = Math.round((1 - (1 - progress) ** 3) * 100)
-        if (nextPct !== lastPct) {
-            lastPct = nextPct
-            if (markRef.value) markRef.value.textContent = `${nextPct}% `
+        const dt = lastFrame ? Math.min(100, now - lastFrame) : 16
+        lastFrame = now
+        const elapsed = now - mountedAt
+        const target = getTargetPercent(elapsed)
+        const speed = target >= 100 ? 0.03 * dt : 0.0045 * dt
+        percent = Math.min(target, percent + Math.max(speed, (target - percent) * 0.0035 * dt))
+        const shown = Math.round(percent)
+        if (shown !== lastShown) {
+            lastShown = shown
+            if (markRef.value) markRef.value.textContent = `${shown}% `
         }
-        if (progress < 1) {
-            rafId = requestAnimationFrame(step)
+        if (shown >= 100 && elapsed >= MIN_VISIBLE_MS) {
+            isProgressDone.value = true
+            maybeClose()
             return
         }
-        isProgressDone.value = true
-        maybeClose()
+        rafId = requestAnimationFrame(step)
     }
     rafId = requestAnimationFrame(step)
 }
 
+function watchRealLoading() {
+    if (document.fonts?.ready) {
+        void document.fonts.ready.then(() => { fontsReady = true })
+    } else {
+        fontsReady = true
+    }
+    if (document.readyState === 'complete') {
+        pageLoaded = true
+    } else {
+        window.addEventListener('load', () => { pageLoaded = true }, { once: true })
+    }
+}
+
 onMounted(() => {
     document.documentElement.classList.add('is-loading')
+    mountedAt = performance.now()
+    watchRealLoading()
     introClosing.value = false
     introCovered.value = false
     introReady.value = false
@@ -193,7 +228,7 @@ onMounted(() => {
     }
 
     startTimer = window.setTimeout(startProgress, PROGRESS_START_DELAY_MS)
-    fallbackTimer = window.setTimeout(triggerClose, getFallbackDelay())
+    fallbackTimer = window.setTimeout(triggerClose, MAX_WAIT_MS)
 })
 
 onUnmounted(() => {

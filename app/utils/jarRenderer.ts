@@ -12,6 +12,7 @@ import {
     Scene,
     SpotLight,
     SRGBColorSpace,
+    Texture,
     TextureLoader,
     Vector2,
     WebGLRenderer,
@@ -25,7 +26,7 @@ export interface JarMaterialItem {
 }
 
 export interface JarRenderer {
-    createMaterial: (url: string, onLoad?: () => void) => JarMaterialItem
+    createMaterial: (url: string, onLoad?: () => void, blob?: Blob) => JarMaterialItem
     render: (item: JarMaterialItem, offset: number) => void
     blit: (ctx: CanvasRenderingContext2D) => void
     resize: (width: number, height: number) => void
@@ -90,13 +91,31 @@ export async function createJarRenderer(): Promise<JarRenderer> {
     let renderHeight = 0
 
     return {
-        createMaterial(url: string, onLoad?: () => void) {
+        createMaterial(url: string, onLoad?: () => void, blob?: Blob) {
             const uGap = { value: JAR_LABEL_GEOMETRY.gap }
             const uOffset = { value: JAR_LABEL_GEOMETRY.frontRotation / 360 }
 
-            const texture = textureLoader.load(url, () => {
-                onLoad?.()
-            })
+            const texture = blob && typeof createImageBitmap === 'function'
+                ? new Texture()
+                : textureLoader.load(url, () => {
+                    onLoad?.()
+                })
+            if (blob && typeof createImageBitmap === 'function') {
+                createImageBitmap(blob, { imageOrientation: 'flipY', premultiplyAlpha: 'none' })
+                    .then((bitmap) => {
+                        texture.image = bitmap
+                        texture.flipY = false
+                        texture.needsUpdate = true
+                        onLoad?.()
+                    })
+                    .catch(() => {
+                        textureLoader.load(url, (loaded) => {
+                            texture.image = loaded.image
+                            texture.needsUpdate = true
+                            onLoad?.()
+                        })
+                    })
+            }
             texture.wrapS = RepeatWrapping
             texture.wrapT = ClampToEdgeWrapping
             texture.colorSpace = SRGBColorSpace

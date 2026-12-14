@@ -9,7 +9,6 @@ export const JAR_LABEL_GEOMETRY = {
 const TWO_PI = Math.PI * 2
 const SHADE_STOPS = 48
 
-/** A decoded label texture. An ImageBitmap is already decoded (off the main thread), so drawing it is cheap. */
 export type JarLabelSource = HTMLImageElement | ImageBitmap
 
 function getSourceSize(image: JarLabelSource) {
@@ -37,8 +36,6 @@ export function drawStaticJarLabel(
 
     context.clearRect(0, 0, width, height)
 
-    // 1) Draw the label as thin vertical strips. Strips are plain source-over draws, so the
-    //    rasterizer can batch them.
     for (let segment = 0; segment < segmentCount; segment++) {
         const startAngle = -Math.PI / 2 + segment * angleStep
         const endAngle = startAngle + angleStep
@@ -67,9 +64,6 @@ export function drawStaticJarLabel(
         )
     }
 
-    // 2) Shade the cylinder edges in a single pass. The darkness only depends on the angle
-    //    (0.1 + (1 - cos(angle)) * 0.15), i.e. on the horizontal position, so one gradient replaces
-    //    one source-atop fillRect per strip (which forced a compositing flush for every strip).
     const shade = context.createLinearGradient(width / 2 - radius, 0, width / 2 + radius, 0)
     for (let stop = 0; stop <= SHADE_STOPS; stop++) {
         const angle = -Math.PI / 2 + (stop / SHADE_STOPS) * Math.PI
