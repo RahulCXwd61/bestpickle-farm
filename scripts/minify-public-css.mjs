@@ -1,7 +1,6 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { transform } from 'lightningcss'
-import { PurgeCSS } from 'purgecss'
 
 const root = process.cwd()
 const sourceCss = readFileSync(resolve(root, 'public/css/main.css'))
@@ -53,24 +52,16 @@ async function minifyPurgedCss(content, filename) {
     }).code
 }
 
-export async function minifyPublicCss(outputCss) {
-    const minifiedMain = transform({
+export async function minifyPublicCss(outputDir) {
+    const sourceCss = readFileSync(resolve(root, 'public/css/main.css'))
+    const { code } = transform({
         filename: 'main.css',
         code: sourceCss,
         minify: true,
-    }).code
+    })
 
-    const minifiedHome = await minifyPurgedCss(homeContent, 'home.css')
-    const minifiedContacts = await minifyPurgedCss(contactsContent, 'contacts.css')
+    mkdirSync(outputDir, { recursive: true })
+    writeFileSync(resolve(outputDir, 'site.min.css'), code)
 
-    mkdirSync(outputCss, { recursive: true })
-    const outputCssSubdirectory = resolve(outputCss, 'css')
-    mkdirSync(outputCssSubdirectory, { recursive: true })
-    writeFileSync(resolve(outputCssSubdirectory, 'main.css'), minifiedMain)
-    writeFileSync(resolve(outputCss, 'home.css'), minifiedHome)
-    writeFileSync(resolve(outputCss, 'contacts.css'), minifiedContacts)
-
-    console.log(`Minified /css/main.css: ${sourceCss.length} -> ${minifiedMain.length} bytes`)
-    console.log(`Generated /home.css: ${minifiedHome.length} bytes`)
-    console.log(`Generated /contacts.css: ${minifiedContacts.length} bytes`)
+    console.log(`Minified /css/site.min.css: ${sourceCss.length} -> ${code.length} bytes`)
 }
